@@ -18,9 +18,9 @@ Before writing a custom function body, evaluate your requirement against these s
 
 Evaluate each tier in order. Stop at the first tier that solves the problem.
 
-0. **Tier 0 — Label-Only Gap**: IF an existing `junco` or `tern` function already produces the correct CELLS, with the only gap being a missing section-header label row above the analysis block, THEN the function satisfies the requirement as-is. Use it directly with `var_labels = "...", show_labels = "visible"` on the `analyze()` call. Do NOT write a custom function or wrapper. Defer to `[select_afuns.md](./select_afuns.md)`.
+0. **Tier 0 — Label-Only Gap**: Before escalating, ask: "Does the existing function produce the correct CELLS, with the only gap being a missing section-header label?" If yes, use `var_labels = "...", show_labels = "visible"` on the `analyze()` call. Do NOT escalate.
 
-1. **Tier 1 — Parameter Space Search**: IF an existing function can satisfy the requirement under SOME parameterization, THEN use it directly. Defer to `[select_afuns.md](./select_afuns.md)`. (If the only remaining gap is a missing section-header label, see Tier 0.)
+1. **Tier 1 — Parameter Space Search**: IF an existing function can satisfy the requirement under SOME parameterization, THEN use it directly. Defer to `[select_afuns.md](./select_afuns.md)`.
    - Tier 1 is not a single check — it is a **search over the joint parameter space** of (function, `.var`, `.stats`, `extra_args`, data-prep-derived variables). A single failed parameterization does not exhaust Tier 1. Before concluding that no existing function can satisfy the requirement:
      1. **Identify candidate functions** from the select_afuns.md decision matrix (Section 3). There may be more than one.
      2. **For each candidate, enumerate the parameter dimensions** that could vary. Use the **expert skill index** (select_afuns.md Section 3.1) as the lookup table for valid values in each dimension — it routes to expert usage skills that list every supported `.stats` value, every `denom` option, and every `extra_args` key per function:
@@ -29,7 +29,6 @@ Evaluate each tier in order. Stop at the first tier that solves the problem.
         - `extra_args`: Could `val`, `label`, `denom`, `denom_by`, `exclude_levels`, or other configuration arguments close the gap?
         - Data prep: Could deriving a new variable (flag, recoded factor, bucketed continuous) make the function work?
      3. **If an attempt fails, diagnose which dimension caused the failure** before trying another combination or escalating. The most common misdiagnosis is attributing a failure to a function's capability when the actual cause is the choice of `.var` or a missing `val`/`label` argument.
-     4. **Record the search** in the implementation log (see Section 1.1).
    - Only escalate to Tier 2 when you can state a **specific capability gap** that no parameterization of any candidate function can bridge — not merely that one parameterization produced wrong output.
 
 2. **Tier 2 — `make_afun()` Wrapper**: IF an existing `s_*` or `a_*` function computes the right values, but you need fixed subsetting of `.stats`, custom `.formats`/`.labels`/`.indent_mods`, ungrouped list stats (`.ungroup_stats`), or curried default arguments, THEN wrap the existing function with `rtables::make_afun()` (or `list_wrap_x()` / `list_wrap_df()`). See Section 2.
@@ -47,27 +46,7 @@ Evaluate each tier in order. Stop at the first tier that solves the problem.
    - Otherwise, write a clean custom `afun`/`cfun` using `in_rows()`, `rcell()`, `.spl_context`, and reusable behavioral building blocks (Sections 5–7).
 
 > [!IMPORTANT]
-> **Leading Section-Header Invariant (ALL tiers 1–5)**: If the custom `afun` needs a leading label-only header row (blank cells with a visible stub label) as the first row of its output, do **not** emit it via `rcell(NULL)` inside the `afun`. Instead, use `var_labels = "Header Text", show_labels = "visible"` on the `analyze()` call — this is Tier 0, not a reason to write a custom function. `rcell(NULL)` inside an `afun` is only permitted for label-only rows **interspersed among** analysis rows (see Building Block 6, Section 7).
-
----
-
-### 1.1 Tier 1 Search Log (Mandatory Before Escalation)
-
-Before escalating past Tier 1, the implementation log must contain a search record with the following structure:
-
-```
-Tier 1 Search: [requirement description]
-  Candidate 1: [function name]
-    Attempt 1a: .var = "...", .stats = "...", extra_args = list(...)
-      Result: [what happened — e.g., "produced N rows per subject instead of 1"]
-      Diagnosis: [which dimension caused the failure — e.g., ".var is high-cardinality; a_freq_j enumerates all levels of .var"]
-    Attempt 1b: .var = "...", .stats = "...", extra_args = list(...)
-      Result: [correct / still wrong because ...]
-  Candidate 2: [function name] — not applicable because [reason]
-  Escalation decision: [specific capability gap, or "Attempt 1b succeeded — no escalation needed"]
-```
-
-The log need not be verbose — a few lines per candidate suffices — but it must demonstrate that the parameter space was searched, not that a single point was sampled.
+> **Leading Section-Header Invariant (ALL tiers 1–5)**: Do NOT use `rcell(NULL)` inside an `afun` to create a leading section header row. Use `var_labels = "Header Text", show_labels = "visible"` on the `analyze()` call. `rcell(NULL)` inside an `afun` is only permitted for label-only rows **interspersed among** analysis rows (see Building Block 6, Section 7).
 
 ---
 
@@ -604,9 +583,7 @@ Understanding `rtables` format precedence is essential when deciding whether to 
 ### Building Block 6: Label-Only Header Rows — `var_labels` First, `rcell(NULL)` Only When Interspersed
 
 > [!IMPORTANT]
-> **Prohibition: Do NOT use `rcell(NULL)` inside an `afun` to create a leading section header row.** When a label-only row is the *first* row of an `analyze()` section (i.e., a section header above all analysis rows), always use `var_labels = "Section Header", show_labels = "visible"` on the `analyze()` call itself. This produces a proper `LabelRow` in the table tree — structurally correct, addressable by path, and consistent with `rtables`' label visibility model.
->
-> The `rcell(NULL)` pattern inside an `afun` is **only** permitted when a label-only row must appear **interspersed among** analysis rows within a single `analyze()` call's output — i.e., when the label-only row is *not* the first row and cannot be expressed as the `analyze()` variable label.
+> **RULE: Leading `rcell(NULL)` for section headers is PROHIBITED.** Use `var_labels = "...", show_labels = "visible"` on the `analyze()` call. `rcell(NULL)` inside an `afun` is only permitted for label-only rows **interspersed among** analysis rows.
 
 > **General Principle: Externalize Labels to the Layout**
 > Row labels that appear in the table stub should be controlled by the layout (`var_labels`, `show_labels`, `split_label`, `label_pos`, `labels_var`) whenever possible, not hardcoded inside the `afun`/`cfun`. This ensures labels are visible in the layout code (improving readability and auditability), can be changed without modifying the function, and follow `rtables`' structural model where the layout controls presentation and the afun controls computation. Hardcoding a label inside an afun is acceptable only when the label is **data-driven** (e.g., derived from `.spl_context` or computed from cell values) or when the afun emits multiple rows with distinct labels that cannot be expressed via layout-level mechanisms.
@@ -678,6 +655,5 @@ Before using a custom `afun` or `cfun` in `build_table()`, verify:
 7. **No Precomputed Cell Values Via External State**: All cell values computed from function inputs, not from enclosing/global scope? (Configuration capture and BB3 caching are permitted; precomputed data/results are not.)
 8. **Pre-Computed Derived Variables Check**:
    - Does the afun reference any variable (via `.var`, subsetting, or inner function calls) that doesn't exist in the dataset(s) passed to `build_table()`? If so, move the derivation to data prep. Variables created via `mutate()` inside the afun exist only in the `df` column-slice, not in `.df_row`, `.alt_df_full`, `.spl_context$full_parent_df`, or any other data.frame special argument (see Building Block 7). If the variable is needed in both `df` and `alt_counts_df` (e.g., for denominator calculations), it must be pre-computed in both datasets.
-9. **No Leading `rcell(NULL)` for Section Headers**:
-   - If the `afun` emits a label-only row (`rcell(NULL)`) as its **first** row to serve as a section header, this is **prohibited**. Move the header text to `var_labels = "...", show_labels = "visible"` on the `analyze()` call instead (see Building Block 6). `rcell(NULL)` inside an `afun` is only permitted for label-only rows **interspersed among** analysis rows.
+9. **No Leading `rcell(NULL)` for Section Headers**: Use `var_labels`/`show_labels` on `analyze()` instead (see Building Block 6).
 

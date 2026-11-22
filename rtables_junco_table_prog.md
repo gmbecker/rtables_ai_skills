@@ -45,17 +45,9 @@ In `rtables`:
 > [!CAUTION]
 > **Data-Duplication Facet Fabrication Anti-Pattern (PROHIBITED)**
 >
-> **Never duplicate, copy, or stack rows of a dataset to manufacture synthetic column or row splitting variables.** The prohibited operation is: taking existing records, copying them (once or multiple times) with different values of a new synthetic factor variable, and then splitting on that variable — regardless of the mechanism used to perform the copying (e.g., `dplyr::bind_rows()`, `rbind()`, `data.table::rbindlist()`, manual `data.frame()` construction, `tidyr::uncount()`, subsetting-and-reassigning, or any other approach that increases `nrow()` of `df` or `alt_counts_df` beyond their pre-duplication row counts). This includes:
-> - Duplicating the subject-count dataset (`alt_counts_df`) or the main analysis dataset (`df`) with different values of a synthetic variable (e.g., `AE_CAT = "All AEs"` / `AE_CAT = "Drug-Related AEs"`) and then splitting on that variable.
-> - Creating `COL_SPAN` / `COL_GRP` / `TRT_COL` or similar synthetic factor columns by stacking copies of the data and then using `split_cols_by("COL_SPAN", split_fun = trim_levels_in_group("COL_GRP")) |> split_cols_by("COL_GRP")`.
-> - Pivoting analysis data into long format with a synthetic `STAT_TYPE` column to bypass `split_cols_by_multivar()` or `.spl_context`-based column dispatch.
+> **Never duplicate, copy, or stack rows of a dataset to manufacture synthetic column or row splitting variables.** Every column topology and every row topology with overlapping or total facets has a layout-level solution — see [col_struct_layout.md](./col_struct_layout.md) Section 2.1 (Decision Matrix) and [row_struct_layout.md](./row_struct_layout.md) Section 5. Data duplication inflates `alt_counts_df` (corrupting `N=xx` counts and percentage denominators), breaks subject-level counting invariants, and defeats `.spl_context`-based logic.
 >
-> **Why this is always wrong**: `rtables` is a *declarative faceting engine*. Every column topology — overlapping subsets, totals inside or outside spans, asymmetric inner columns, parallel banners, non-mutually-exclusive cohorts, multi-variable sub-columns — has a corresponding layout-level mechanism (`add_overall_col`, `add_overall_level`, `add_combo_levels`, `some_v_all_col_struct`, `grouped_cols_w_diffs`, `grouped_cols_w_subgrps`, `split_cols_by_multivar`, `make_split_fun`, `nested = FALSE`). Similarly, every row topology with overlapping or total facets has a row split function solution (`add_overall_level`, `add_combo_levels`, `make_combo_splitfun`, `make_split_fun`; see [row_struct_layout.md](./row_struct_layout.md) Section 5). Data duplication:
-> 1. **Inflates `alt_counts_df`**, corrupting column header `(N=xx)` counts and all `denom = "n_altdf"` percentage denominators (unless the duplication factor is manually corrected, which is fragile and error-prone).
-> 2. **Breaks subject-level counting invariants**: `a_freq_j` with `.stats = "count_unique_fraction"` deduplicates by `USUBJID`, but the denominator `N` from `alt_counts_df` is inflated by the duplication factor, producing silently wrong percentages.
-> 3. **Defeats `rtables`' structural guarantees**: Column subsetting expressions, `.spl_context$cur_col_expr`, `.alt_df_full`, and `.df_row` all operate on the duplicated data, making `.spl_context`-based logic unreliable.
->
-> **The diagnostic test**: If `nrow(df_for_build) > nrow(source_df_after_filtering)` or `nrow(alt_counts_df_for_build) > n_distinct(alt_counts_df_for_build$USUBJID)`, the data has been duplicated. Return to [col_struct_layout.md](./col_struct_layout.md) Section 2.1 (Decision Matrix) or [row_struct_layout.md](./row_struct_layout.md) Section 5.1 and find the layout-level solution. If the topology does not appear in either decision matrix, escalate to custom split function engineering — still without duplicating data.
+> **The diagnostic test**: If `nrow(df_for_build) > nrow(source_df_after_filtering)` or `nrow(alt_counts_df_for_build) > n_distinct(alt_counts_df_for_build$USUBJID)`, the data has been duplicated. Return to the decision matrices above and find the layout-level solution.
 >
 > **Permitted data stacking**: Stacking genuinely distinct source datasets (e.g., combining `ADAE` records from two studies into a pooled analysis dataset) is fine — the prohibition applies only to duplicating the *same* records with different synthetic factor values to simulate column or row facets.
 
@@ -94,7 +86,7 @@ Before writing layout code, inspect the shell and answer four questions:
 5. **What is the record granularity of each dataset?**
    > **RULE: IF a counting mechanism relies on row counts (default `summarize_row_groups`, `nrow(df)`, `.stats = "n_df"`), THEN verify empirically that the dataset has exactly one row per subject within each relevant facet.** If it does not, use a subject-deduplicating mechanism instead (e.g., `a_freq_j` with `.stats = "count_unique"`).
    - For each dataset that will serve as `df` or `alt_counts_df`, determine the observational unit: Is there one row per subject (`adsl`), one row per subject per visit (`advs`, `adlb` — verify!), one row per event (`adae`), or some other structure?
-   - **Verify empirically** (e.g., `nrow(df) == nrow(distinct(df, USUBJID, AVISIT, PARAMCD))`) rather than assuming. Record the verified granularity in the implementation log.
+   - **Verify empirically** (e.g., `nrow(df) == nrow(distinct(df, USUBJID, AVISIT, PARAMCD))`) rather than assuming.
 
 ---
 
@@ -147,12 +139,12 @@ Consult **[select_afuns.md](./select_afuns.md)** (also referred to as `selecting
 
 1. **Answer the Three Fundamental Questions** (detailed in [select_afuns.md](./select_afuns.md) Section 2) for every `summarize_row_groups()` and `analyze()` call: **(a)** Unit of counting/analysis, **(b)** Denominator & target (sub)population, **(c)** Column/row/dual conditionality. Use the Decision Matrix ([select_afuns.md](./select_afuns.md) Section 3) to select the function, then consult the Expert Skill Index ([select_afuns.md](./select_afuns.md) Section 3.1) for wiring details.
    - **Key constraint**: When the required output is a single-row unique-subject count (e.g., "Subjects with ≥1 AE"), use `a_freq_j` with a **binary flag variable** as `.var` and `val = "Y"` in `extra_args`. Never pass `USUBJID` as the analyzed variable — `a_freq_j` will enumerate every subject ID as a separate row.
-   - **Always explicitly record the conditionality assessment**, even when the answer is "none," to ensure auditability.
+   - For each `summarize_row_groups()` and `analyze()` call, record the conditionality assessment, granularity verification, and function selection as a structured comment in the generated script (see **Per-Call Decision Comment** format below).
 2. **Configure Specific Requirements**: Statistical test/CI method, dynamic decimal precision (`formats_var`, `.formats = "default"`, `format_sigfig_j`).
 3. **Verify Record Granularity Before Relying on Row Counts as Subject Counts**:
    When a `summarize_row_groups()` or `analyze()` call uses a row-counting mechanism as a proxy for unique-subject counts, **verify that the dataset has exactly one row per subject within each `(row_facet, col_facet)` cell**. If not, use a subject-deduplicating function instead (e.g., `a_freq_j` with `.stats = "count_unique"`). Never assume record granularity — confirm empirically.
 4. **Escalation When No Suitable Existing `afun` / `cfun` Is Found → Defer to [`custom_afuns.md`](./custom_afuns.md)**:
-   - Escalate **only** when [select_afuns.md](./select_afuns.md) confirms no existing function can produce the required rows/cells via `extra_args`. Treat Tier 1 as a **parameter space search** (`.var`, `.stats`, `extra_args`, data-prep dimensions) — the most common premature-escalation pattern is: one parameterization fails → function declared inadequate → bespoke Tier 5 written. Record the Tier 1 search log before proceeding.
+   - Escalate **only** when [select_afuns.md](./select_afuns.md) confirms no existing function can produce the required rows/cells via `extra_args`. Treat Tier 1 as a **parameter space search** (`.var`, `.stats`, `extra_args`, data-prep dimensions) — the most common premature-escalation pattern is: one parameterization fails → function declared inadequate → bespoke Tier 5 written.
    - **Tier 2**: `make_afun()` wrapper to lock in `.stats`/`.formats`/`.labels`/defaults.
    - **Tier 3**: Thin wrapper combining existing `afun` outputs via `c(rvs1, rvs2)`, `.spl_context` dispatch, or `indent_mod()` adjustment.
    - **Tier 4**: 3-line `get_ref_info(ref_path, .spl_context, .var)` adapter for `.ref_group`/`.in_ref_col`-based functions in spanned layouts.
@@ -186,7 +178,25 @@ tbl <- build_table(lyt, df = anl_df, alt_counts_df = adsl)
 
 Before executing `build_table()`, verify all **Seven Cross-Dimension Integration Contracts** in Section 3 below.
 
-**Mandatory Contract Audit Log**: For each of the seven contracts, explicitly record whether the contract applies and how it is satisfied (or why it does not apply). Example: "Contract 2 (ref_path): Not applicable — no comparison columns."
+**Mandatory Contract Verification Comment Block**: Include a structured comment block immediately before `build_table()` that records the applicability of each contract. Format:
+
+```r
+# Contract verification (emit observed condition → action for each; omit line or write "no action" if not applicable):
+#   C1 (alt_counts_df): <condition> → ACTION REQUIRED: alt_counts_df = <dataset>
+#   C2 (ref_path):      <condition> → ACTION REQUIRED: <mechanism>
+#   C3 (format sync):   <condition> → ACTION REQUIRED: <mechanism>
+#   C4 (split_label):   <condition> → ACTION REQUIRED: remove
+#   C5 (topleft):       <condition> → ACTION REQUIRED: <N> topleft splits + append_topleft
+#   C7 (mixed nesting): <condition> → ACTION REQUIRED: <mechanism>
+```
+
+**Per-Call Decision Comment**: For each `summarize_row_groups()` and `analyze()` call, include a structured comment immediately above the call:
+
+```r
+# afun: <function> | .var: <variable> | .stats: <stat_names>
+#   <one-row-per-subject | event-level | repeated-measures> → <counting mechanism chosen>
+#   <column-conditional | row-conditional | dual | none>
+```
 
 ---
 
@@ -245,7 +255,7 @@ When combining column layouts, row layouts, and analysis functions, the followin
   `create_colspan_var()` / `create_colspan_map()` and `grouped_cols_w_diffs()` require factor input with matching levels. **Never create a spanning variable with raw `ifelse(..., " ", "Active ...")` without wrapping it in `factor(..., levels = c(active_lbl, " "))`**: `create_colspan_map()` does not error on character input—instead, ASCII ordering sorts `" "` (32) before `"A"` (65), silently placing Placebo to the *left* of Active Treatment. Always use `create_colspan_var()` on `adsl` first, and synchronize onto `df` via `factor(..., levels = levels(adsl$...))` rather than independent `droplevels()` (which can drop unobserved arm levels in pre-filtered event datasets). Character or mismatched-level variables cause silent column reordering, `"All facets matched removal criteria"`, or `create_colspan_map` errors.
 
 ### Contract 2: Reference Path (`ref_path`) Alignment Between Column Layout and `afun`/`cfun`
-> **RULE: IF columns are built with `grouped_cols_w_diffs()` (or any column structure function that auto-injects `ref_path`), THEN `ref_path` must NOT appear in `extra_args` on any downstream `analyze()` or `summarize_row_groups()` call.** Doing so causes `"formal argument ref_path matched by multiple actual arguments"` in comparison columns. When building manual `split_cols_by()` comparison branches (without `grouped_cols_w_diffs()`), pass `ref_path = ref_path` explicitly in `extra_args`.
+> **RULE: IF `grouped_cols_w_diffs()` is used, THEN `ref_path` must NOT appear in `extra_args`.** See [col_struct_layout.md](./col_struct_layout.md) Section 8.1 for the full rule.
 
 - Any comparative `junco` function (`a_freq_j(..., riskdiff = TRUE)`, `a_eair100_j(..., riskdiff = TRUE)`, `a_diff_means()`, `a_summarize_ex_j(..., comp_btw_group = TRUE)`, `a_summarize_aval_chg_diff_j()`, `a_summarize_ancova_j()`, `a_lsmeans()`, `a_proportion_diff_j()`, `a_odds_ratio_j()`, `a_relative_risk()`, `a_cmhrms_j()`, `a_patyrs_j()`) requires `ref_path` to point to the exact column tree path of the control/reference group:
   - With spanning header variable `"colspan_trt"` (where control arm `"Placebo"` is under span label `" "`):
@@ -256,8 +266,6 @@ When combining column layouts, row layouts, and analysis functions, the followin
     ```r
     ref_path <- c("TRT01A", "Placebo")
     ```
-- Note: `grouped_cols_w_diffs()` automatically wires `ref_path` into the comparison columns' `extra_args`. When building manual `split_cols_by()` comparison branches (without `grouped_cols_w_diffs()`), pass `ref_path = ref_path` explicitly in `extra_args`.
-- **Custom / Bridged `afun` Escalation ([`custom_afuns.md`](./custom_afuns.md))**: If you escalate to [custom_afuns.md](./custom_afuns.md) to use an existing `.ref_group`/`.in_ref_col`-based function (or a custom comparative `afun`) inside a spanned column layout: when using `grouped_cols_w_diffs()`, capture `ref_path` from a closure scope (see Tier 4 closure-capture pattern in `[custom_afuns.md](./custom_afuns.md)`); when building column layouts manually with `split_cols_by()`, pass `ref_path` via `extra_args = list(ref_path = ref_path)` and resolve it inside the wrapper with `junco::get_ref_info(ref_path, .spl_context, .var)`.
 
 ### Contract 3: Subgroup Row Splits + `denom_by` Conditioning
 > **RULE: IF a row split partitions subjects into subgroups (e.g., `split_rows_by("SEX")`) AND percentages inside each subgroup should be relative to the subgroup size in that arm (not the full arm N), THEN set `denom = "n_altdf"` and `denom_by = "<row_split_var>"` in `extra_args` of all nested `summarize_row_groups()` and `analyze()` calls.**
@@ -280,9 +288,7 @@ When columns represent multiple variables or statistics rather than pure subpopu
 - Because `analyze()` does not support `label_pos = "topleft"`, if the shell shows a label for the leaf analysis level in the top-left corner (e.g., `"  Preferred Term, n (%)"` under `"System Organ Class"`), add it explicitly via `append_topleft("  Preferred Term, n (%)")` with 2 × (number of parent topleft splits) leading spaces.
 
 ### Contract 6: No Data Duplication (Row-Count Preservation Invariant)
-- The datasets passed to `build_table(lyt, df, alt_counts_df = ...)` must have the **same number of rows** as the source datasets after filtering and joining. Specifically:
-  - `nrow(alt_counts_df_for_build)` must equal the number of unique subjects in the target population (i.e., one row per subject after population filtering).
-  - `nrow(df_for_build)` must equal the number of records in the source analysis dataset after filtering and joining.
+- The datasets passed to `build_table(lyt, df, alt_counts_df = ...)` must have the **same number of rows** as the source datasets after filtering and joining.
 - **Mandatory verification assertion**: Before calling `build_table()`, include:
   ```r
   stopifnot(
@@ -291,8 +297,7 @@ When columns represent multiple variables or statistics rather than pure subpopu
   )
   ```
   For event-level datasets where multiple rows per subject are expected, verify that the row count matches the source: `stopifnot(nrow(df_for_build) == nrow(source_df_after_filter))`.
-- **If this assertion fails**, the data preparation duplicates rows to simulate virtual facets. Return to Section 1.3 (Data-Duplication Prohibition) and [col_struct_layout.md](./col_struct_layout.md) Section 2.1 or [row_struct_layout.md](./row_struct_layout.md) Section 5.1 to find the layout-level solution.
-- **Mandatory Contract Audit Log entry**: "Contract 6 (No Duplication): `nrow(alt_counts_df) == n_distinct(alt_counts_df$USUBJID)` verified as `TRUE` (182 == 182). `nrow(df_for_build) == nrow(source_df_after_filter)` verified as `TRUE` (1191 == 1191). ✓"
+- **If this assertion fails**, return to Section 1.3 and [col_struct_layout.md](./col_struct_layout.md) Section 2.1 or [row_struct_layout.md](./row_struct_layout.md) Section 5.1 to find the layout-level solution.
 
 ### Contract 7: Mixed Nesting Levels (Selective Drill-Down Trade-Off)
 - When a shell displays all levels of a factor at the same indentation level (e.g., `COMPLETED`, `DISCONTINUED`, `ONGOING` from `EOSSTT`), and **only one level** (`DISCONTINUED`) expands into indented child rows (`DCSREAS`):
@@ -590,7 +595,7 @@ When adapting an existing template layout script rather than starting from scrat
 
 ## 6. Master End-to-End Verification Checklist
 
-Before delivering any `rtables` + `junco` table implementation, verify all 10 items:
+Before delivering any `rtables` + `junco` table implementation, verify all 11 items:
 
 1. **Column Structure Verified ([`col_struct_layout.md`](./col_struct_layout.md))**:
    - Does the column header hierarchy, leaf column set (no unrequested `Total` or extra treatment splits), spanning label order/alignment, and `N=xx` vs. `(N=xx)` format & visibility match the shell?
@@ -613,21 +618,23 @@ Before delivering any `rtables` + `junco` table implementation, verify all 10 it
    - Do all column-split variables and `denom_by` variables exist with identical factor levels on both `df` and `alt_counts_df`?
    - **No Data Duplication (Contract 6)**: Does `nrow(alt_counts_df_for_build) == n_distinct(alt_counts_df_for_build$USUBJID)`? Does `nrow(df_for_build)` match the source dataset row count after filtering and joining? If either check fails, the data preparation contains prohibited row duplication — return to Section 1.3 and [col_struct_layout.md](./col_struct_layout.md) Section 2.1 or [row_struct_layout.md](./row_struct_layout.md) Section 5.1.
 6. **Reference Path (`ref_path`) Consistency**:
-   - Is the column structure built with `grouped_cols_w_diffs()` or another auto-injecting function? If so, `ref_path` must NOT appear in `extra_args` on any downstream `analyze()` or `summarize_row_groups()` call. For custom afuns that need `ref_path` in treatment columns, use the closure-capture pattern (see `[custom_afuns.md](./custom_afuns.md)` Tier 4).
-   - If using manual `split_cols_by()` comparison branches, does `ref_path` in `extra_args` match the exact alternating `c(split_var, split_val, ...)` path to the control column in the column layout?
+   - IF `grouped_cols_w_diffs()` is used, `ref_path` must NOT appear in `extra_args`. IF manual `split_cols_by()` comparison branches, does `ref_path` match the exact `c(split_var, split_val, ...)` path to the control column?
 7. **Precision & Formatting (`formats_d`)**:
    - Are parameter-specific decimal precisions (`formats_var = "fmt_d"`) or significant figures (`format_sigfig_j()`) wired with `.formats = "default"` where required?
 8. **Top-Left & Section Dividers**:
    - Are `label_pos = "topleft"`, `append_topleft()`, `section_div`, and `top_level_section_div` aligned with the shell's visual layout?
-9. **Post-Build Introspection, Sorting & Pruning ([`introspection_sort_prune.md`](./introspection_sort_prune.md))**:
-   - **Mandatory Decision Comment Block**: Does the script contain a `# Post-build decisions:` comment block immediately before the post-build pipeline that explicitly records whether pruning and sorting are required? This block is mandatory even when neither operation is needed.
+9. **Structured Decision Provenance**:
+   - **Contract Verification Block**: Does the script contain a `# Contract verification:` comment block immediately before `build_table()` with ACTION REQUIRED / NO ACTION REQUIRED for each of the 6 decision contracts (C1–C5, C7)?
+   - **Per-Call Decision Comments**: Does each `summarize_row_groups()` and `analyze()` call have a structured `# afun:` / `# cfun:` comment recording function selection, granularity verification, and conditionality assessment?
+   - **Post-Build Decision Block**: Does the script contain a `# Post-build decisions:` comment block immediately before the post-build pipeline that explicitly records whether pruning and sorting are required? This block is mandatory even when neither operation is needed.
+10. **Post-Build Introspection, Sorting & Pruning ([`introspection_sort_prune.md`](./introspection_sort_prune.md))**:
    - **Pruning Decision Gate**: If pruning is present, does the call explicitly name `prune_func`? If pruning is absent, does the spec confirm no row-retention rule? (See Stage 6 CAUTION block above for the full rule.)
    - **Sorting Decision Gate**: Does the table specification require sorting? If so, is `sort_at_path()` called with the correct path(s) and score function? If not, is `sort_at_path()` absent?
    - If both pruning and sorting are required, is pruning called before `sort_at_path()`?
    - Do the sort paths match the actual table structure (verify with `table_structure()` or `row_paths_summary()`)?
    - Does the score function match the type of children at the sort path (content-row-based for subtables with `summarize_row_groups()`, `row_values`-based for `DataRow`s from `analyze()`)?
    - For spanning column layouts, does the score function target the correct column(s) rather than inadvertently including risk difference columns?
-10. **Shell-Fidelity Parity Check (Rows, Titles, Footers)**:
+11. **Shell-Fidelity Parity Check (Rows, Titles, Footers)**:
    - Compare rendered output line-by-line against the target shell: are all `title` / `subtitles` and `main_footer` (`Note:` blocks at the bottom of the shell) included?
    - Are all required rows present in the exact order and indentation requested (including `.indent_mods` for nested summary statistics such as `95% CI` / `p-value` under contrast headers)?
 

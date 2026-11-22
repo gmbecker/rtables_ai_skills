@@ -21,6 +21,7 @@ This skill provides a systematic framework and complete reference catalog for **
 
 > **RULE: IF the layout includes difference columns (`grouped_cols_w_diffs()` or manual risk-difference branches), THEN select a `junco` function that supports `riskdiff`/`ref_path`.** No `tern` function supports junco-style column conditionality. When the required calculation is only available in `tern`, escalate to `[custom_afuns.md](./custom_afuns.md)` to wrap it in a column-dispatch wrapper (Pattern 2A) or `get_ref_info()` bridge (Tier 4).
 
+- **`summarize_row_groups()` default behavior vs. explicit `cfun`**: Without a `cfun`, `summarize_row_groups()` counts **rows in `df`** within each `(row_facet, column)` cell and displays the count using `format` (default `"(N=xx)"`). This is correct when `df` has exactly one row per subject within each relevant facet (e.g., `df = adsl`). When `df` has multiple rows per subject (event-level or repeated-measures data), the default row count ≠ unique subject count — determine the correct `cfun` and its parameterization using the decision framework below. Common options: `cfun = a_freq_j` with `.stats = "count_unique_fraction"` for unique subject counts with percentages, or `cfun = a_freq_j` with `.stats = "count"` for event counts. Use `format` on `summarize_row_groups()` (e.g., `format = "xx"`) only when the default row-counting behavior is verified to be the correct counting unit.
 - **`var` in `summarize_row_groups()`**: Must be specified when the selected `cfun` accepts `.var` as an argument. The default row summary behavior does not require it.
 - **Dual-Purpose `afun`/`cfun` Functions**: These `junco` functions work as both `afun` in `analyze()` and `cfun` in `summarize_row_groups()`: `a_freq_j`, `a_freq_j_with_exclude`, `a_freq_combos_j`, `a_freq_subcol_j`, `a_freq_resp_var_j`, `a_maxlev`, `a_eair100_j`, `a_eair_strat_j`, `a_patyrs_j`, `resp01_acfun`, `ac_blank_line`.
 
@@ -56,12 +57,8 @@ Even a seemingly simple frequency count in an event dataset (such as `ADAE` or `
 | **Continuous Distribution / Model Estimate** | Arithmetic mean, SD, SE, median, IQR, min/max, geometric mean, or model-based LS means (ANCOVA, MMRM, RBMI) across observations in the facet. | `tern::a_summary`, `a_summary_subset`, `column_stats`, `a_summarize_aval_chg_diff_j`, `a_summarize_ancova_j`, `a_summarize_mmrm`, `a_lsmeans`, `a_rbmi_lsmeans` |
 
 > [!WARNING]
-> **Never Confuse Unique Subjects with Total Events**
-> In repeated-measures or event-level datasets (`ADAE`, `ADCM`, `ADMH`), a format shell showing `xx (xx.x%)` almost always requires **unique subjects** (`count_unique_fraction`), whereas a row labeled `"Total number of events"` requires **event counts** (`count`). Check the shell's row labels and footnotes carefully.
-
-> [!WARNING]
 > **Never Assume Row Counts Equal Subject Counts**
-> In any dataset — not just event-level datasets like `ADAE` — a format shell showing `N` or `xx` as a count may require **unique subjects** rather than **total records**. Before using a row-counting mechanism (`summarize_row_groups(format = "xx")`, `.stats = "n_df"`, `nrow(df)`) as a subject count, verify that the dataset has exactly one row per subject within each relevant facet. Repeated-measures datasets (`ADLB`, `ADVS`, `ADEX`) can have multiple rows per subject per visit; visit-level datasets may have multiple assessments per visit. When in doubt, use a subject-deduplicating mechanism.
+> In any dataset — event-level (`ADAE`, `ADCM`, `ADMH`) or repeated-measures (`ADLB`, `ADVS`, `ADEX`) — a format shell showing `xx (xx.x%)` almost always requires **unique subjects** (`count_unique_fraction`), not total records. A row labeled `"Total number of events"` requires **event counts** (`count`). Before using a row-counting mechanism (`summarize_row_groups(format = "xx")`, `.stats = "n_df"`, `nrow(df)`) as a subject count, verify empirically that the dataset has exactly one row per subject within each relevant facet (e.g., `stopifnot(nrow(df_facet) == dplyr::n_distinct(df_facet$USUBJID))`). When in doubt, use a subject-deduplicating mechanism (`count_unique`, `count_unique_fraction`).
 
 ---
 
@@ -107,7 +104,7 @@ Whenever a table layout has **non-nested (sibling) column splits** or **multi-va
 - Spanning arms + Risk/Rate/Mean Difference columns → `a_freq_j(..., riskdiff = TRUE, ref_path = ...)`, `a_eair100_j(..., riskdiff = TRUE, ref_path = ...)`, `a_diff_means(..., ref_path = ...)`, `a_summarize_ex_j(..., comp_btw_group = TRUE, ref_path = ...)`.
 
 > [!CAUTION]
-> **Manual diff-branch split values must contain the substring `"difference"` (case-insensitive).** `a_freq_j`, `a_eair100_j`, and `a_summarize_aval_chg_diff_j` detect whether they are executing inside a diff column by testing `grepl("difference", tolower(cur_col_id))` on the innermost column split value. If the split variable's value does not contain `"difference"`, these functions treat the column as a regular treatment column and echo the active arm's own statistic instead of computing a between-group difference. When building manual diff branches via `split_cols_by("rrisk_header", nested = FALSE)`, use a short internal value containing `"difference"` (e.g., `"difference"`) and set the display label separately via `labels_var`. `grouped_cols_w_diffs()` handles this automatically.
+> **Manual diff-branch split values must contain `"difference"` (case-insensitive).** These functions detect diff columns via `grepl("difference", tolower(cur_col_id))`. If the value doesn't match, they echo the active arm's statistic instead of computing a difference. Use a value containing `"difference"` and set the display label via `labels_var`. `grouped_cols_w_diffs()` handles this automatically.
 
 - 3-column `[n/N (%), Mean, Mean CFB]` + optional Diff column → `a_summarize_aval_chg_diff_j`.
 - Stats-in-columns (`N`, `Mean`, `SD`, `SE`, `Med`, `Min`, `Max`) → `column_stats` (paired with `stats_in_cols_setup()`).

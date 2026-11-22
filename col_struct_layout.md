@@ -277,6 +277,19 @@ If any child fails this test, the tree is wrong. The most common failure mode is
 
 This validation is especially critical for shells extracted from PDFs or raw text, where visual alignment is ambiguous and the semantic test is more reliable than positional reasoning.
 
+**Mandatory Semantic Coherence Comment**: Include a structured comment in the generated script immediately before the column layout code that records the validation for every spanning header at every depth. Use indentation to mirror the nesting hierarchy. One line per span; leaf columns (no children of their own) need no line:
+
+```r
+# Column semantic coherence:
+#   <span_L1_a>: children = [<child1>, <child2>, ...] → all belong (Type <A|B|C>)
+#     <span_L2_a>: children = [<leaf1>, <leaf2>] → all belong (Type <A|B|C>)
+#     <span_L2_b>: children = [<leaf3>, <leaf4>] → all belong (Type <A|B|C>)
+#   <span_L1_b>: children = [<leaf5>, <leaf6>] → all belong (Type <A|B|C>)
+#   " ": children = [<leaf7>] → ungrouped / no semantic claim
+```
+
+Rules: (1) Every non-leaf spanning header gets a line — including blank spans (`" "`). (2) If a child is itself a span, indent its line one level deeper. (3) Append `| CORRECTED: moved <child> to <new_parent>` on any line where the initial assignment was wrong. (4) Blank spans assert no semantic claim; record them as `→ ungrouped / no semantic claim`.
+
 ---
 
 ## 3. Core Column Splitting API Reference
@@ -295,7 +308,11 @@ basic_table(
 ```
 - `add_colcounts(lyt, format = "(N=xx)")`: Turns on column counts at the current layout depth (set `format = "N=xx"` when the shell omits parentheses).
 - `append_topleft(lyt, newlines)`: Appends text lines to the top-left corner area (to the left of the column headers and above the row labels).
-- **Shell column-restraint rule**: Match the exact leaf columns in the shell header—never add any unrequested column not called for directly by the shell.
+- **Shell fidelity gate**: Before writing column layout code, list the shell's exact leaf columns and `colcount_format` in a structured comment. The layout must produce exactly these columns with no additions or omissions:
+  ```r
+  # Shell leaf columns: [<col1>, <col2>, ...]
+  # Shell colcount format: N=xx | (N=xx) | none
+  ```
 
 ### 3.2 `split_cols_by()` (Categorical / Factor Splitting)
 
@@ -617,7 +634,7 @@ Constructs active vs. control treatment spanners and pairwise difference columns
 - Arguments: `colspan_trt_map`, `combo_map_df`, `comp_map`, `diff_cols = TRUE`, `diffs_label = "Risk Differences"`, `.main_pre`, `.main_post`, `.rr_pre`, `.rr_post`.
 - Supports virtual combination arms (`combo_map_df`) and arbitrary comparison matrices (`comp_map`).
 - Automatically injects `ref_path` into the `extra_args` of each comparison column.
-  > **RULE: IF columns are built with `grouped_cols_w_diffs()`, THEN `ref_path` must NOT appear in `extra_args` on any downstream `analyze()` or `summarize_row_groups()` call.** Doing so causes `"formal argument ref_path matched by multiple actual arguments"` errors in comparison columns. For custom afuns that need `ref_path` in treatment columns (e.g., to call `get_ref_info()`), capture `ref_path` from a closure scope (see Tier 3 closure-capture pattern in `[custom_afuns.md](./custom_afuns.md)`).
+  > **RULE: IF `grouped_cols_w_diffs()` is used, THEN `ref_path` must NOT appear in `extra_args`.** `grouped_cols_w_diffs()` auto-injects `ref_path` into comparison columns; passing it again causes `"formal argument ref_path matched by multiple actual arguments"`. For custom afuns needing `ref_path` in treatment columns, use the Tier 4 closure-capture pattern ([custom_afuns.md](./custom_afuns.md)).
 
 ### 8.2 `grouped_cols_w_subgrps()`
 Splits treatment arms by a subgroup variable.
@@ -652,14 +669,13 @@ Post-processing split function factory for multi-variable layouts (`split_cols_b
    - **Never create a spanning variable with raw `ifelse(..., " ", "Active ...")` without wrapping it in `factor(..., levels = c(active_lbl, " "))`**: `create_colspan_map()` does not error on character input—instead, ASCII sorting puts `" "` (32) before `"A"` (65). Al`ways use `create_colspan_var()` on a single-observation-per-subject dataset (`alt_counts_df`, if it will differ from `df`) first, then join or synchronize onto `df` via `factor(..., levels = levels(...))` rather than running `droplevels()` independently on `df`.
 2. **Unintended Deep Nesting Instead of Parallel Banners**:
    - Chaining `split_cols_by` calls creates nested crossed subtrees. Use `nested = FALSE` or precede splits with `add_overall_col("Header")` for parallel banners.
-3. **Unrequested `Total` / Extra Column Splits & Wrong `colcount_format`**:
-   - Do not add `add_overall_level("Total")` or an extra `split_cols_by("TRT01A")` unless present in the shell header.
-   - `basic_table()` defaults to `colcount_format = "(N=xx)"`; explicitly set `colcount_format = "N=xx"` whenever the shell displays `N=XXX` without parentheses.
+3. **Unrequested `Total` / Extra Column Splits**:
+   - Do not add `add_overall_level("Total")` or an extra `split_cols_by("TRT01A")` unless present in the shell header. Verify against the shell fidelity comment (Section 3.1).
 4. **Factor Level Hygiene**:
    - `split_cols_by` preserves all factor levels (producing `N=0` columns). Use `droplevels()` or `keep_split_levels()` when unobserved levels should be omitted.
    - **Post-filter and post-join repair**: Filtering `adsl` (e.g., removing `"Screen Failure"`) can leave stale factor levels or convert factors to character. After any filter, re-apply `factor()` to drop unused levels: `adsl <- adsl |> filter(...) |> mutate(TRT01A = factor(TRT01A))`. After joining `adsl` columns onto `df`, synchronize factor levels: `adae <- adae |> mutate(TRT01A = factor(TRT01A, levels = levels(adsl$TRT01A)))`. Mismatched levels between `df` and `alt_counts_df` cause `"All facets matched removal criteria"` or `create_colspan_map` errors.
 4. **`ref_path` Double-Injection with `grouped_cols_w_diffs()`**:
-   - See Section 8.1 RULE. Passing `ref_path` in `extra_args` when `grouped_cols_w_diffs()` already auto-injects it causes `"formal argument ref_path matched by multiple actual arguments"`.
+   - See Section 8.1 RULE.
 5. **Sibling Header Visibility**:
    - When modifying column count visibility via `facet_colcounts_visible(tbl, path) <- TRUE`, pass the path pointing to the parent split level, not a single leaf.
 6. **Data-Duplication Facet Fabrication (PROHIBITED)**:
