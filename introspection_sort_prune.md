@@ -3,13 +3,23 @@
 This skill covers `rtables` post-build operations on a built `TableTree` (or `ElemntaryTable`) object **after** `build_table()` returns: navigating the table tree via paths, extracting cell values, pruning empty or low-count subtrees, and sorting rows by computed scores.
 
 > [!IMPORTANT]
-> Introspection, sorting and pruning operate on the **built table object**, not the layout. They are always applied as a pipeline after `build_table()`:
+> Introspection, sorting and pruning operate on the **built table object**, not the layout. They are always applied as a pipeline after `build_table()`.
+>
+> **Pruning and sorting are independent operations.** Not every table requires pruning. Many tables require sorting but no pruning, and some require neither. Only prune when the table specification explicitly calls for a row-retention rule (frequency cutoff, count threshold, etc.). When both pruning and sorting are required, **prune before sorting** — pruning changes which rows exist, and sorting must operate on the final row set.
+>
+> **Pruning is never a prerequisite for sorting.** Score functions like `jj_complex_scorefun()` work correctly on all-zero rows (they return 0, which sorts to the bottom with `decreasing = TRUE`). If the spec requires all-zero rows to appear in the table, do not prune them — sort directly:
 > ```r
+> # Sorting only (no pruning) — valid when the spec has no row-retention cutoff
 > tbl <- build_table(lyt, df, alt_counts_df = adsl) |>
->   safe_prune_table() |>
+>   sort_at_path(path = ..., scorefun = jj_complex_scorefun(), decreasing = TRUE)
+>
+> # Pruning then sorting — only when the spec mandates a row-retention rule
+> tbl <- build_table(lyt, df, alt_counts_df = adsl) |>
+>   safe_prune_table(prune_func = <pruner_matching_spec>) |>
 >   sort_at_path(path = ..., scorefun = jj_complex_scorefun(), decreasing = TRUE)
 > ```
-> **Always prune before sorting.** Pruning removes empty/zero subtrees that would otherwise cause score function errors or produce misleading sort orders.
+>
+> **Every `safe_prune_table()` / `prune_table()` call MUST explicitly name `prune_func` — never omit it.** See Section 3.0 for the full rule and pruner selection procedure.
 >
 > **Prefer `junco` functions** (`safe_prune_table`, `count_pruner`, `bspt_pruner`, `jj_complex_scorefun`) when `library(junco)` is available. Fall back to `rtables` built-ins (`prune_table`, `cont_n_allcols`, `cont_n_onecol`) or custom functions only when junco is not available or for cases the `junco` functions do not support.
 
@@ -158,6 +168,53 @@ These accessors cover the most common introspection needs (score functions, cust
 
 ## 3. Pruning: Structure-Aware Removal of Empty or Low-Count Subtrees
 
+### 3.0 Mandatory Pruning & Sorting Decision Gate
+
+> [!CAUTION]
+> **Every call to `safe_prune_table()` or `prune_table()` MUST explicitly specify the `prune_func` argument — never omit it.** This rule is absolute and mechanical: there is no case where omitting `prune_func` is acceptable. If the correct pruner is `prune_empty_level`, write `prune_func = prune_empty_level` explicitly. The purpose of this rule is to force a conscious decision about which row-inclusion policy is being applied. `prune_empty_level` is not a neutral "cleanup" step — it implements a specific row-inclusion policy ("keep a row only if at least one cell across all columns, including risk-difference columns, is nonzero and non-NA"). This policy silently removes all-zero rows that many table specifications require to be present. Using it when the spec calls for a percentage- or count-based cutoff produces a table whose row-inclusion criteria match no acceptable parameterization of the spec. Using it when the spec has no cutoff at all removes rows that should be kept.
+
+**Every generated script MUST include a decision comment block** immediately before the post-build pipeline that records whether pruning and sorting are required and why. This comment block is mandatory even when neither operation is needed — the purpose is to force a conscious, auditable decision for each operation. Format:
+
+```r
+# Post-build decisions:
+#   Pruning required by spec: NO | YES — <rule from spec, e.g., "≥5% in any active arm">
+#   Sorting required by spec: NO | YES — <rule from spec, e.g., "sort PT by decreasing incidence of combined active dose">
+```
+
+Before writing any `safe_prune_table()` / `prune_table()` call, answer **two** questions:
+
+**Question 1: "Does the spec require any row-retention rule at all?"**
+
+Many table specifications have no frequency cutoff, no count threshold, and no instruction to remove empty rows. For these tables, **do not call `safe_prune_table()` or `prune_table()` at all** — not even as a "cleanup" step. All-zero rows are part of the table. Sorting does not require pruning; score functions like `jj_complex_scorefun()` handle all-zero rows correctly (they score as 0 and sort to the bottom with `decreasing = TRUE`).
+
+**Question 2 (only if the answer to Question 1 is yes): "What is the spec's row-retention rule?"**
+
+| Spec Says | Correct Pruner | Code |
+|---|---|---|
+| Frequency cutoff ≥xx% (percentage threshold) | `bspt_pruner(fraction = xx/100, ...)` | `safe_prune_table(prune_func = bspt_pruner(fraction = freq_cutoff, cols = ...))` |
+| Count cutoff ≥n (count threshold) | `count_pruner(count = n-1, ...)` | `safe_prune_table(prune_func = count_pruner(count = n-1, cols = ...))` |
+| Cutoff value is a placeholder (e.g., "≥xx%") that will be filled in later | Define a named parameter at the top of the script and pass it to the appropriate pruner | `freq_cutoff <- NA_real_  # TODO: set study-specific cutoff` + conditional pruning (see pattern below) |
+| Explicit instruction to remove empty/zero rows | `prune_empty_level` | `safe_prune_table(prune_func = prune_empty_level)` — but **only** when the spec explicitly says to remove all-zero rows |
+| No cutoff or removal instruction | **Do not prune.** | Omit `safe_prune_table()` entirely. |
+
+**When the cutoff is a placeholder** (common in template specs like "≥xx%"), generate code with an explicit named parameter and a conditional pruning block so the intent is clear and the cutoff can be activated without restructuring:
+
+```r
+# Study-specific frequency cutoff (set to 0 to keep all rows, or NA to skip pruning)
+freq_cutoff <- NA_real_  # TODO: set study-specific cutoff, e.g., 0.05 for >=5%
+
+tbl <- build_table(lyt, df, alt_counts_df = adsl)
+
+if (!is.na(freq_cutoff)) {
+  tbl <- tbl |> safe_prune_table(prune_func = bspt_pruner(fraction = freq_cutoff))
+}
+
+tbl <- tbl |>
+  sort_at_path(..., jj_complex_scorefun(), decreasing = TRUE)
+```
+
+Note that sorting happens unconditionally — it does not depend on whether pruning occurred.
+
 ### 3.1 `safe_prune_table()` (junco) -- The Preferred Pruning Entry Point
 
 ```r
@@ -216,34 +273,38 @@ These junco pruning constructors operate at the **row level** (on `DataRow`s) an
 
 ### 3.4 Pruning Patterns
 
-**Standard cleanup (remove empty factor levels):**
+> [!WARNING]
+> **Do not copy these patterns mechanically.** Every pruning call must be justified by the table specification's row-retention rule (see Section 3.0). If the spec does not call for pruning, **do not prune** — even the "standard cleanup" pattern below removes all-zero rows, which may be required by the spec. Only use these patterns when the spec explicitly mandates row removal.
+
+**Remove all-zero rows (only when the spec explicitly requires it):**
 ```r
+# ONLY when the spec explicitly says to remove rows with zero events across all arms:
 tbl <- build_table(lyt, df, alt_counts_df = adsl) |>
-  safe_prune_table()  # junco; use prune_table() if junco unavailable
+  safe_prune_table(prune_func = prune_empty_level)  # junco. Use prune_table(prune_func = prune_empty_level) if junco unavailable
 ```
 
 **Remove rows below a count threshold in the Total column (junco):**
 ```r
 tbl <- build_table(lyt, df, alt_counts_df = adsl) |>
-  safe_prune_table(count_pruner(count = 0, cols = "Total"))
+  safe_prune_table(prune_func = count_pruner(count = 0, cols = "Total"))
 ```
 
 **Remove rows below 5% incidence, keeping "Safety" rows (junco):**
 ```r
 tbl <- build_table(lyt, df, alt_counts_df = adsl) |>
-  safe_prune_table(bspt_pruner(fraction = 0.05, keeprowtext = "Safety", cols = "Total"))
+  safe_prune_table(prune_func = bspt_pruner(fraction = 0.05, keeprowtext = "Safety", cols = "Total"))
 ```
 
 **Remove subtrees with fewer than 5 subjects on average across columns (rtables):**
 ```r
 tbl <- build_table(lyt, df, alt_counts_df = adsl) |>
-  safe_prune_table(low_obs_pruner(5, "mean"))
+  safe_prune_table(prune_func = low_obs_pruner(5, "mean"))
 ```
 
 **Prune only top-level subtrees (keep inner facets even if individually sparse):**
 ```r
 tbl <- build_table(lyt, df, alt_counts_df = adsl) |>
-  safe_prune_table(low_obs_pruner(10, "sum"), stop_depth = 1)
+  safe_prune_table(prune_func = low_obs_pruner(10, "sum"), stop_depth = 1)
 ```
 
 ### 3.5 Custom Pruning Functions
@@ -258,7 +319,7 @@ my_pruner <- function(tt) {
   first_val <- row_values(tree_children(ct)[[1]])[[1]][1]
   !is.null(first_val) && !is.na(first_val) && first_val < 3
 }
-tbl |> safe_prune_table(my_pruner)
+tbl |> safe_prune_table(prune_func = my_pruner)
 ```
 
 ### 3.6 `trim_rows()` -- Structure-Unaware Row Removal Anti-Pattern (PROHIBITED)
@@ -428,29 +489,46 @@ sort_at_path(tbl, "AEBODSYS", my_score, decreasing = TRUE, threshold = 5)
 
 ## 5. Common Post-Processing Recipes
 
-### 5.1 Standard AE Table: Prune Empty + Sort SOC and PT by Decreasing Incidence
+### 5.1 Standard AE Table: Sort SOC and PT by Decreasing Incidence (with Optional Pruning)
 
 This is the most common post-processing pattern for adverse event tables with a `split_rows_by("AEBODSYS") |> summarize_row_groups() |> analyze("AEDECOD")` row structure.
 
-**With junco (preferred):**
+> [!IMPORTANT]
+> **Pruning is only included when the spec mandates it.** Consult Section 3.0 first. If the spec has no row-retention rule, omit the `safe_prune_table()` call entirely and sort directly. If the spec states a frequency cutoff (e.g., ≥5%), use `bspt_pruner(fraction = 0.05)`. If the cutoff is a placeholder ("≥xx%"), use the conditional-cutoff pattern from Section 3.0.
+
+**Sort only (no pruning — when the spec has no row-retention rule):**
 ```r
 tbl <- build_table(lyt, adae, alt_counts_df = adsl) |>
-  safe_prune_table() |>
+  sort_at_path("AEBODSYS", jj_complex_scorefun(), decreasing = TRUE) |>
+  sort_at_path(c("AEBODSYS", "*", "AEDECOD"), jj_complex_scorefun(), decreasing = TRUE)
+```
+
+**Prune then sort (only when the spec mandates a row-retention rule):**
+```r
+# Replace <spec_appropriate_pruner> with the pruner from Section 3.0
+tbl <- build_table(lyt, adae, alt_counts_df = adsl) |>
+  safe_prune_table(prune_func = <spec_appropriate_pruner>) |>
   sort_at_path("AEBODSYS", jj_complex_scorefun(), decreasing = TRUE) |>
   sort_at_path(c("AEBODSYS", "*", "AEDECOD"), jj_complex_scorefun(), decreasing = TRUE)
 ```
 
 `jj_complex_scorefun()` works at both SOC and PT levels because it uses `cell_values()` directly, avoiding the content-table dependency of `cont_n_allcols`.
 
-**Without junco** -- `cont_n_allcols` works at the SOC level (which has `summarize_row_groups()`), but will error at the PT level when PT children are `DataRow`s (the common `analyze("AEDECOD")` case). Use a custom scorer for the inner sort:
+**Without junco** — `cont_n_allcols` works at the SOC level (which has `summarize_row_groups()`), but will error at the PT level when PT children are `DataRow`s (the common `analyze("AEDECOD")` case). Use a custom scorer for the inner sort:
 
 ```r
 pt_scorefun <- function(tt) {
   sum(sapply(row_values(tt), function(cv) cv[1]))
 }
 
+# Sort only (no pruning):
 tbl <- build_table(lyt, adae, alt_counts_df = adsl) |>
-  prune_table() |>
+  sort_at_path("AEBODSYS", cont_n_allcols, decreasing = TRUE) |>
+  sort_at_path(c("AEBODSYS", "*", "AEDECOD"), pt_scorefun, decreasing = TRUE)
+
+# Or prune then sort (only when spec mandates it):
+tbl <- build_table(lyt, adae, alt_counts_df = adsl) |>
+  prune_table(prune_func = <spec_appropriate_pruner>) |>
   sort_at_path("AEBODSYS", cont_n_allcols, decreasing = TRUE) |>
   sort_at_path(c("AEBODSYS", "*", "AEDECOD"), pt_scorefun, decreasing = TRUE)
 ```
@@ -490,12 +568,16 @@ sort_at_path(tbl, "AEBODSYS", cont_n_onecol(ncol(tbl)), decreasing = TRUE)
 
 ### 5.4 Multi-Level Hierarchical Sort (SOC -> PT -> Grade)
 
-For a 3-level hierarchy `AEBODSYS -> AEDECOD -> AETOXGR`:
+For a 3-level hierarchy `AEBODSYS -> AEDECOD -> AETOXGR`. Pruning is shown conditionally — include it only when the spec mandates a row-retention rule (see Section 3.0).
 
 **With junco:**
 ```r
-tbl <- build_table(lyt, adae, alt_counts_df = adsl) |>
-  safe_prune_table() |>
+tbl <- build_table(lyt, adae, alt_counts_df = adsl)
+
+# Only if spec mandates pruning:
+# tbl <- tbl |> safe_prune_table(prune_func = <spec_appropriate_pruner>)
+
+tbl <- tbl |>
   sort_at_path("AEBODSYS", jj_complex_scorefun(), decreasing = TRUE) |>
   sort_at_path(c("AEBODSYS", "*", "AEDECOD"), jj_complex_scorefun(), decreasing = TRUE) |>
   sort_at_path(c("AEBODSYS", "*", "AEDECOD", "*", "AETOXGR"),
@@ -504,8 +586,12 @@ tbl <- build_table(lyt, adae, alt_counts_df = adsl) |>
 
 **Without junco:**
 ```r
-tbl <- build_table(lyt, adae, alt_counts_df = adsl) |>
-  prune_table() |>
+tbl <- build_table(lyt, adae, alt_counts_df = adsl)
+
+# Only if spec mandates pruning:
+# tbl <- tbl |> prune_table(prune_func = <spec_appropriate_pruner>)
+
+tbl <- tbl |>
   sort_at_path("AEBODSYS", cont_n_allcols, decreasing = TRUE) |>
   sort_at_path(c("AEBODSYS", "*", "AEDECOD"), cont_n_allcols, decreasing = TRUE) |>
   # Grade rows are DataRows, need custom scorer

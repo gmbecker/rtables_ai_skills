@@ -201,13 +201,30 @@ After `build_table()` returns, **all operations on the built `TableTree` object*
 - **Recipes**: Common post-processing patterns (AE incidence sort, reference-column sort, multi-level hierarchical sort, spanning-header-aware sort).
 - **Debugging**: Path resolution errors, score function input inspection, sort result verification.
 
-**Always prune before sorting** — pruning removes empty subtrees that would otherwise cause score function errors or produce misleading sort orders.
+**When both pruning and sorting are required, prune before sorting** — pruning changes which rows exist, and sorting must operate on the final row set. When only sorting is required (no spec-mandated cutoff), sort directly without pruning.
+
+> [!CAUTION]
+> **Mandatory Pruner Selection Gate**: Not every table requires pruning. Only prune when the table specification explicitly calls for a row-retention rule (frequency cutoff, count threshold, or explicit instruction to remove empty rows). When pruning is required, every `safe_prune_table()` / `prune_table()` call MUST explicitly specify the `prune_func` argument — never omit it. If the correct pruner is `prune_empty_level`, write `prune_func = prune_empty_level` explicitly. There is no case where omitting `prune_func` is acceptable. Before writing any pruning code, consult [introspection_sort_prune.md](./introspection_sort_prune.md) Section 3.0 to determine whether pruning is needed and, if so, which pruner to use.
+>
+> **Mandatory Decision Comment Block**: Every generated script MUST include a decision comment block immediately before the post-build pipeline that records whether pruning and sorting are required and why (see [introspection_sort_prune.md](./introspection_sort_prune.md) Section 3.0 for format). This is mandatory even when neither operation is needed.
 
 ```r
-tbl <- build_table(lyt, df, alt_counts_df = adsl) |>
-  prune_table() |>
-  sort_at_path("AEBODSYS", cont_n_allcols, decreasing = TRUE) |>
-  sort_at_path(c("AEBODSYS", "*", "AEDECOD"), pt_scorefun, decreasing = TRUE)
+# Post-build decisions:
+#   Pruning required by spec: YES — frequency cutoff ≥xx% (placeholder)
+#   Sorting required by spec: YES — sort SOC and PT by decreasing incidence
+
+# Study-specific frequency cutoff (Section 3.0 of introspection_sort_prune.md)
+freq_cutoff <- NA_real_  # TODO: set study-specific cutoff
+
+tbl <- build_table(lyt, df, alt_counts_df = adsl)
+
+if (!is.na(freq_cutoff)) {
+  tbl <- tbl |> safe_prune_table(prune_func = bspt_pruner(fraction = freq_cutoff))
+}
+
+tbl <- tbl |>
+  sort_at_path("AEBODSYS", jj_complex_scorefun(), decreasing = TRUE) |>
+  sort_at_path(c("AEBODSYS", "*", "AEDECOD"), jj_complex_scorefun(), decreasing = TRUE)
 ```
 
 ---
@@ -603,7 +620,10 @@ Before delivering any `rtables` + `junco` table implementation, verify all 10 it
 8. **Top-Left & Section Dividers**:
    - Are `label_pos = "topleft"`, `append_topleft()`, `section_div`, and `top_level_section_div` aligned with the shell's visual layout?
 9. **Post-Build Introspection, Sorting & Pruning ([`introspection_sort_prune.md`](./introspection_sort_prune.md))**:
-   - If the specification calls for sorting by incidence or removing empty rows, is `prune_table()` called before `sort_at_path()`?
+   - **Mandatory Decision Comment Block**: Does the script contain a `# Post-build decisions:` comment block immediately before the post-build pipeline that explicitly records whether pruning and sorting are required? This block is mandatory even when neither operation is needed.
+   - **Pruning Decision Gate**: If pruning is present, does the call explicitly name `prune_func`? If pruning is absent, does the spec confirm no row-retention rule? (See Stage 6 CAUTION block above for the full rule.)
+   - **Sorting Decision Gate**: Does the table specification require sorting? If so, is `sort_at_path()` called with the correct path(s) and score function? If not, is `sort_at_path()` absent?
+   - If both pruning and sorting are required, is pruning called before `sort_at_path()`?
    - Do the sort paths match the actual table structure (verify with `table_structure()` or `row_paths_summary()`)?
    - Does the score function match the type of children at the sort path (content-row-based for subtables with `summarize_row_groups()`, `row_values`-based for `DataRow`s from `analyze()`)?
    - For spanning column layouts, does the score function target the correct column(s) rather than inadvertently including risk difference columns?

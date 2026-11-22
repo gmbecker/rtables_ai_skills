@@ -298,12 +298,22 @@ basic_table(
 - **Shell column-restraint rule**: Match the exact leaf columns in the shell header—never add any unrequested column not called for directly by the shell.
 
 ### 3.2 `split_cols_by()` (Categorical / Factor Splitting)
+
+> [!WARNING]
+> **`split_label` on column splits is vestigial and silently ignored.** `split_cols_by()` (and all `split_cols_by_*()` variants) accepts a `split_label` parameter for API symmetry with `split_rows_by()`, but it has **no visible effect** — column splits do not support `label_pos`, so there is no mechanism to render the label as a spanning header row. Passing `split_label = "Exposure Quartile (AUC)"` compiles without error but produces **no spanning header**.
+>
+> **To create a visible spanning header above column facets**, use one of:
+> 1. **An outer `split_cols_by()` on a dedicated spanning variable** — create a factor variable whose levels are the desired spanning labels (via `create_colspan_var()` or explicit `factor()`), then nest the inner split beneath it: `split_cols_by("span_var") |> split_cols_by("ARM")`.
+> 2. **`add_overall_col("Header")` followed by `split_cols_by(..., nested = FALSE)`** — the overall column label becomes the spanning header.
+> 3. **`grouped_cols_w_diffs()` / `grouped_cols_w_subgrps()`** — these `junco` helpers construct spanning variables automatically.
+>
+> **Never use `split_label` on any `split_cols_by*()` call to produce a spanning header — it will silently do nothing.**
+
 ```r
 split_cols_by(
   lyt,
   var,                           # Name of variable in df to split on
   labels_var = var,              # Optional variable in df providing display labels for each level of var
-  split_label = var,             # Split label
   split_fun = NULL,              # Custom or built-in split function
   format = NULL,                 # Default cell format for subtable
   nested = TRUE,                 # TRUE = nest under current leaves; FALSE = add as top-level sibling
@@ -316,9 +326,9 @@ split_cols_by(
 ```
 
 ### 3.3 Continuous / Numeric Column Splits
-- `split_cols_by_cuts(lyt, var, cuts, cutlabels = NULL, split_label = var, cumulative = FALSE, ...)`: Splits continuous `var` into intervals. Setting `cumulative = TRUE` produces cumulative intervals (`<= cut1`, `<= cut2`, ...).
+- `split_cols_by_cuts(lyt, var, cuts, cutlabels = NULL, cumulative = FALSE, ...)`: Splits continuous `var` into intervals. Setting `cumulative = TRUE` produces cumulative intervals (`<= cut1`, `<= cut2`, ...).
 - `split_cols_by_cutfun(lyt, var, cutfun, cutlabelfun = function(x) NULL, cumulative = FALSE, ...)`: Computes dynamic cutpoints from the full dataset at build time.
-- `split_cols_by_quartiles(lyt, var, split_label = var, extra_args = list(), ...)`: Splits `var` into 4 quartile buckets across the dataset.
+- `split_cols_by_quartiles(lyt, var, extra_args = list(), ...)`: Splits `var` into 4 quartile buckets across the dataset.
 - `split_cols_by_groups(lyt, var, groups, ...)`: Splits categorical `var` according to a named list of character vectors `groups`.
 
 ### 3.4 Multi-Variable Column Splits (`split_cols_by_multivar`)
@@ -326,7 +336,6 @@ split_cols_by(
 split_cols_by_multivar(
   lyt,
   vars,                          # Character vector of variable names, e.g. c("AVAL", "CHG")
-  split_label = NULL,
   varlabels = vars,              # Display headers for each variable, e.g. c("Observed", "CFB")
   varnames = NULL,               # Unique internal path names (required if vars contains duplicates!)
   format = NULL,

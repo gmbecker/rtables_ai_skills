@@ -252,8 +252,11 @@ split_cols_by("STUDYID", split_fun = make_split_fun(post = list(stats_in_cols_se
 | Property | Value |
 |---|---|
 | **Type** | `afun` |
-| **Diff Col** | Yes |
+| **Diff Col** | Partial (nested only) |
 | **Purpose** | Point estimate and inferential statistics for the difference in population means between active treatment and reference group. |
+
+> [!WARNING]
+> **`a_diff_means` silently returns NULL in non-nested diff branches.** It resolves the reference group via `get_ref_info(ref_path, .spl_context, .var)`, which requires the diff-branch column split names to match `ref_path` at fixed positions. In layouts built with `grouped_cols_w_diffs()` or manual `split_cols_by("rrisk_header", nested = FALSE)`, the non-nested diff branch has a different split-name hierarchy, so `get_ref_info()` returns NULL and all diff cells are blank — with no error or warning. **Use `a_diff_means` only when the comparison column is nested inside the same `split_cols_by()` as the reference group.** For non-nested diff layouts, escalate to `[custom_afuns.md](./custom_afuns.md)` and call `junco::s_diff_means()` directly on manually partitioned `.df_row` groups inside a Tier 5 column-dispatch wrapper.
 
 **Parameters**:
 

@@ -265,7 +265,7 @@ Row labels are controlled by three distinct parameters across two levels of the 
 | :--- | :--- | :--- | :--- |
 | **Level label row (empty cells) → indented leaf rows**<br>`F`<br>`  a   -` | `child_labels = "default"` | No | `show_labels = "default"` |
 | **Level summary row (with cells) → indented leaf rows**<br>`F     -`<br>`  a   -` | `child_labels = "default"` | **Yes** (`cfun` returns 1 row labeled by `labelstr`) | `show_labels = "default"` |
-| **Level label row (empty cells) → indented multi-row group summary → doubly indented leaf rows**<br>`cl A.1`<br>`  a       -`<br>`  b       -`<br>`    leaf  -` | **`child_labels = "visible"`** | **Yes** (`cfun` returns >=2 rows or non-header summary rows) | `show_labels = "default"` |
+| **Level label row (empty cells) → indented multi-row group summary → doubly indented leaf rows**<br>`cl A.1`<br>`  a       -`<br>`  b       -`<br>`    leaf  -` | **`child_labels = "visible"`** | **Yes** (`cfun` returns >=2 rows or non-header summary rows) | `show_labels = "default"`, **`indent_mod = 1L`** |
 | **Level label row → blank spacer → indented leaf rows**<br>`cl A.1`<br>` `<br>`  leaf  -` | **`child_labels = "visible"`** | **Yes** (`cfun = ac_blank_line` inserts a blank gap between the visible facet label and child rows) | `show_labels = "default"` |
 | **Variable header row → Level rows → leaf rows**<br>`Sex`<br>`  F`<br>`    a   -` | **`label_pos = "visible"`** | Optional | `show_labels = "hidden"` (if needed) |
 | **Top-left corner hierarchy labels**<br>`System Organ Class`<br>`  Preferred Term   all obs`<br>`————————————` | **`label_pos = "topleft"`** on outer split(s) (+ optional `append_topleft("  ...")`) | Optional | `show_labels = "default"` |
