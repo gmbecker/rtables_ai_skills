@@ -55,7 +55,7 @@ In `rtables`:
 
 ## 2. The 5-Stage End-to-End Table Programming Workflow
 
-Always follow this 5-stage workflow when programming a table from a shell or specification:
+Always follow this 6-stage workflow when programming a table from a shell or specification:
 
 1. **Stage 1** — Decompose Shell & Audit Datasets → identify `df`, `alt_counts_df`, header topology, row tree, cell specs
 2. **Stage 2** — Program Column Structure → defer to `col_struct_layout.md` → verify with `build_table(lyt_cols, alt_counts_df)`
@@ -63,6 +63,16 @@ Always follow this 5-stage workflow when programming a table from a shell or spe
 4. **Stage 4** — Select existing `cfun`/`afun` + `extra_args` → defer to `select_afuns.md` → if no fit, escalate to `custom_afuns.md`
 5. **Stage 5** — Integrate, synchronize contracts, `build_table(lyt, df, alt_counts_df)`
 6. **Stage 6** — Post-build introspection, sorting & pruning → defer to `introspection_sort_prune.md`
+
+**Decision Transcript Logging** (`LOG_LEVEL`): Controls what is written to `.amazonq/logs/<SHELL_ID>_build_log.md` after each stage. Set `LOG_LEVEL` in the user prompt; default is `artifacts`.
+
+| `LOG_LEVEL` | Behavior |
+|---|---|
+| `none` | No log file created. Skip all **Log** steps. |
+| `artifacts` | Write only the structured decision artifacts for that stage (structured comments, selected code, classifications — as listed in the per-stage **Log** instructions below). |
+| `full` | Write the complete response for that stage verbatim — all reasoning, explanations, code, and structured comments. Do not summarize or filter. |
+
+When `LOG_LEVEL` is not `none`: create the file with a `# Build Log: <SHELL_ID>` header before Stage 1 if it does not exist. Append each stage's output under a `## Stage N: <title>` heading.
 
 ---
 
@@ -88,6 +98,8 @@ Before writing layout code, inspect the shell and answer four questions:
    - For each dataset that will serve as `df` or `alt_counts_df`, determine the observational unit: Is there one row per subject (`adsl`), one row per subject per visit (`advs`, `adlb` — verify!), one row per event (`adae`), or some other structure?
    - **Verify empirically** (e.g., `nrow(df) == nrow(distinct(df, USUBJID, AVISIT, PARAMCD))`) rather than assuming.
 
+**Log** — `artifacts`: Datasets chosen (`df`, `alt_counts_df`), observational unit of each, granularity verification code, and the answers to all 5 questions above. `full`: Entire Stage 1 response.
+
 ---
 
 ### Stage 2: Design & Verify Column Structure → Defer to [`col_struct_layout.md`](./col_struct_layout.md)
@@ -108,6 +120,8 @@ Consult **[col_struct_layout.md](./col_struct_layout.md)** to implement the colu
    - Any derived columns added to `alt_counts_df` (`colspan_trt`, `rrisk_header`, `rrisk_label`) — **these must also be joined onto `df`**.
    - The reference group column path **`ref_path`** (e.g., `c("colspan_trt", " ", "TRT01A", "Placebo")` or `c("ARM", "B: Placebo")`).
    - Any multi-variable column vector **`multivars`** (e.g., `c("AVAL", "AVAL", "CHG")`).
+
+**Log** — `artifacts`: Topology classification, Decision Matrix entry selected, shell fidelity comment, semantic coherence comment, column layout code, and the outputs recorded for Stages 4 & 5 (`ref_path`, `multivars`, derived variables). `full`: Entire Stage 2 response.
 
 ---
 
@@ -131,6 +145,8 @@ Consult **[row_struct_layout.md](./row_struct_layout.md)** to construct the row 
    - `page_by` splits must be the outermost row structure — they cannot have top-level siblings or be nested inside non-`page_by` splits. When wrapping a multi-section layout with a `page_by` split, all inner sections must use `at_sibling` anchoring (not `nested = FALSE`) to stay inside the `page_by` facet.
    - `page_by` only takes effect during pagination (`paginate_table()`, `export_as_txt()`, `export_as_pdf()`). When printed at the console or via `toString()` — neither of which paginates — the split renders as an ordinary row split.
 
+**Log** — `artifacts`: Row hierarchy description, `summarize_row_groups()` vs. label-only assignments, split functions chosen, row layout code with placeholder `afun = NULL`. `full`: Entire Stage 3 response.
+
 ---
 
 ### Stage 4: Evaluate & Select `cfun` and `afun` Functions → Defer to [`select_afuns.md`](./select_afuns.md) (with Escalation to [`custom_afuns.md`](./custom_afuns.md))
@@ -149,6 +165,8 @@ Consult **[select_afuns.md](./select_afuns.md)** (also referred to as `selecting
    - **Tier 3**: Thin wrapper combining existing `afun` outputs via `c(rvs1, rvs2)`, `.spl_context` dispatch, or `indent_mod()` adjustment.
    - **Tier 4**: 3-line `get_ref_info(ref_path, .spl_context, .var)` adapter for `.ref_group`/`.in_ref_col`-based functions in spanned layouts.
    - **Tier 5**: Fully custom `in_rows()` function — only when Tiers 2–4 cannot express the calculation. Must return identical row counts across all columns (including 0-row facets), use `.N_col`/`.alt_df_full` for denominators, and externalize static labels to `var_labels`/`show_labels` on the `analyze()` call (see custom_afuns.md Building Block 6).
+
+**Log** — `artifacts`: Per-call decision comments (function, `.var`, `.stats`, granularity, conditionality) for every `summarize_row_groups()` and `analyze()` call; escalation tier and rationale if any. `full`: Entire Stage 4 response.
 
 ---
 
@@ -198,6 +216,8 @@ Before executing `build_table()`, verify all **Seven Cross-Dimension Integration
 #   <column-conditional | row-conditional | dual | none>
 ```
 
+**Log** — `artifacts`: The contract verification comment block and the complete integrated layout code. `full`: Entire Stage 5 response.
+
 ---
 
 ### Stage 6: Post-Build Introspection, Sorting & Pruning → Defer to [`introspection_sort_prune.md`](./introspection_sort_prune.md)
@@ -236,6 +256,8 @@ tbl <- tbl |>
   sort_at_path("AEBODSYS", jj_complex_scorefun(), decreasing = TRUE) |>
   sort_at_path(c("AEBODSYS", "*", "AEDECOD"), jj_complex_scorefun(), decreasing = TRUE)
 ```
+
+**Log** — `artifacts`: The post-build decision comment block and any `safe_prune_table()` / `sort_at_path()` code. `full`: Entire Stage 6 response.
 
 ---
 
