@@ -64,15 +64,14 @@ Always follow this 6-stage workflow when programming a table from a shell or spe
 5. **Stage 5** — Integrate, synchronize contracts, `build_table(lyt, df, alt_counts_df)`
 6. **Stage 6** — Post-build introspection, sorting & pruning → defer to `introspection_sort_prune.md`
 
-**Decision Transcript Logging** (`LOG_LEVEL`): Controls what is written to `.amazonq/logs/<SHELL_ID>_build_log.md` after each stage. Set `LOG_LEVEL` in the user prompt; default is `artifacts`.
+**Decision Transcript Logging** (`LOG_LEVEL`, `LOG_DIR`): Controls what is written to `<LOG_DIR>/<SHELL_ID>_build_log.md` after each stage.
 
-| `LOG_LEVEL` | Behavior |
-|---|---|
-| `none` | No log file created. Skip all **Log** steps. |
-| `artifacts` | Write only the structured decision artifacts for that stage (structured comments, selected code, classifications — as listed in the per-stage **Log** instructions below). |
-| `full` | Write the complete response for that stage verbatim — all reasoning, explanations, code, and structured comments. Do not summarize or filter. |
+| Parameter | Default | Description |
+|---|---|---|
+| `LOG_LEVEL` | `artifacts` | `none`: no log file, skip all **Log** steps. `artifacts`: structured decision artifacts only. `full`: complete verbatim stage response. |
+| `LOG_DIR` | directory of the implementation script | Absolute or relative path to the directory where the log file is written. |
 
-When `LOG_LEVEL` is not `none`: create the file with a `# Build Log: <SHELL_ID>` header before Stage 1 if it does not exist. Append each stage's output under a `## Stage N: <title>` heading.
+When `LOG_LEVEL` is not `none`: create the file at `<LOG_DIR>/<SHELL_ID>_build_log.md` with a `# Build Log: <SHELL_ID>` header before Stage 1 if it does not exist. Append each stage's output under a `## Stage N: <title>` heading.
 
 ---
 
