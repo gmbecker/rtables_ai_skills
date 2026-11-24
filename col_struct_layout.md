@@ -241,9 +241,42 @@ basic_table() |>
   split_cols_by("ARM") ## top-left population left for row structure / append_topleft()
 ```
 
-### 2.3 Mandatory Semantic Coherence Validation Gate
+### 2.3 Combination Level Detection Gate
 
-After inferring the column tree (whether via the Decision Matrix in 2.1 or Semantic Decoding in 2.2), **validate the tree before proceeding to implementation**. For every parent node (spanning label) in the inferred tree, ask:
+After inferring the column tree (whether via the Decision Matrix in 2.1 or Semantic Decoding in 2.2), **scan for any column that represents a virtual combination or overall level before proceeding to coherence validation**. A virtual combination level is a column whose population is defined by pooling two or more real factor levels rather than by a single mutually-exclusive factor level in the data. Detect any of the following:
+
+| # | Signal in the Inferred Column Tree | Example |
+|---|---|---|
+| 1 | A child labeled `"Combined"`, `"Pooled"`, `"All ..."`, `"Any ..."`, or similar aggregation language that names a union of other sibling columns | `"All Regions"` alongside `"East"` and `"West"` |
+| 2 | A `"Total"` child that is a sibling of individual factor levels **within** a split (not a root-level `add_overall_col`) | `"Total"` alongside `"Category A"`, `"Category B"` under a grouping span |
+| 3 | A child whose label does not correspond to any single level of the split variable, but instead describes a **condition** that selects subjects across multiple levels | `"≥ Level 3"` (threshold), `"High Risk"` (named subset), `"Non-Domestic"` (complement), `"Weekend"` (Saturday \| Sunday), `"STEM"` (Science + Technology + Engineering + Math) |
+| 4 | `combo_map_df` mentioned in the shell specification or programming notes | |
+
+**A root-level `"Total"` column that pools the entire column space** (implemented via `add_overall_col("Total")`) does **not** trigger this gate — `add_overall_col` is a single layout call with no configuration complexity.
+
+> [!IMPORTANT]
+> **IF any non-`add_overall_col` combination level is detected, THEN immediately read [`combo_levels.md`](./combo_levels.md) into context before continuing with column structure implementation.** That skill contains an entry-point dispatch table (Section 0) keyed to these signal numbers, the `combodf` schema, the decision tree for choosing between `add_overall_level` / `add_combo_levels` / `add_combo_facet` / `add_overall_facet` / `make_combo_splitfun`, the critical `trim_levels_to_map` composition caveat, the `cond_rm_facets` asymmetric-combo pattern, `some_v_all_col_struct` for overlapping-subset columns (Section 6), `combo_map_df` integration with `grouped_cols_w_diffs` / `grouped_cols_w_subgrps`, and the **spanning-scope validation rule** (combo levels that cross spanning boundaries silently produce wrong counts). Do not attempt to implement combination columns from the brief references in this skill alone.
+
+**Forward-pass to coherence validation (Section 2.4):** Record which signals fired and carry the result forward — it provides a strong prior for the sibling-type classification in the coherence gate:
+- **Signal 3** (condition-based label) → strong prior for **Type C** (overlapping subsets)
+- **Signals 1 or 2** (aggregation keyword or within-split Total) → strong prior for **Type A with a virtual combo level**
+- **Signal 4** (`combo_map_df`) → could indicate either Type A or Type C; defer to coherence validation
+
+These are priors, not determinations — the coherence validation (Section 2.4) makes the final sibling-type classification.
+
+Record the detection result as a structured comment in the generated script immediately before the column layout code. Scope each signal to the sibling group where it was detected:
+
+```r
+# Combination levels detected: YES (→ combo_levels.md loaded)
+#   Signal 3 at [ARM children]: "High Risk" is condition-based → Type C prior
+#   Signal 1 at [span children]: "All Active" is aggregation keyword → Type A prior
+#   or
+# Combination levels detected: NO
+```
+
+### 2.4 Mandatory Semantic Coherence Validation Gate
+
+After combination level detection (Section 2.3), **validate the inferred column tree before proceeding to implementation**. For every parent node (spanning label) in the inferred tree, ask:
 
 > *"Does every child of this node semantically belong to the concept named by the parent label?"*
 
@@ -270,6 +303,10 @@ If any child fails this test, the tree is wrong. The most common failure mode is
 | `"Baseline"` | `"Grade 1"`, `"Grade 2"`, `"Grade 3"`, `"Total"` | All are baseline grade categories (Total is an overall level) | Type A — levels of a categorical variable |
 | `"Xanomeline High Dose"` | `"All Grades"`, `"High Toxicity"` | Both are AE severity scopes *for* that arm (total vs. subset) | Type C — overlapping subsets (`some_v_all_col_struct`) |
 
+**Use the combination level detection prior (Section 2.3)** when classifying sibling types. If Signal 3 fired for a sibling group, that is strong evidence for Type C. If Signals 1 or 2 fired, that is strong evidence for Type A with a virtual combo level. Apply the Type A/B/C definitions (Section 2.2 Rule 3) to make the final determination.
+
+**Resolving Signal 4 (`combo_map_df`):** When Signal 4 fired, inspect the `levelcombo` entries in the `combo_map_df`. If every combo level pools mutually-exclusive factor levels of the same variable (e.g., pooling treatment arms into `"All Active"`), classify as **Type A**. If any combo level pools levels that create an overlapping subset — where a subject can appear in both the combo and a non-combo sibling (e.g., `"All Grades"` alongside `"High Toxicity"`) — classify as **Type C**.
+
 **When the test fails**, do not attempt to force the child under the visible span. Instead:
 1. Remove the misassigned child from the visible span's children.
 2. Determine whether the child belongs under a **blank spanning label** at the same depth (most common — see Section 2.2 Rule 1 Case B) or in a **separate non-nested sibling branch** (see Section 2.2 Rule 2).
@@ -277,18 +314,19 @@ If any child fails this test, the tree is wrong. The most common failure mode is
 
 This validation is especially critical for shells extracted from PDFs or raw text, where visual alignment is ambiguous and the semantic test is more reliable than positional reasoning.
 
-**Mandatory Semantic Coherence Comment**: Include a structured comment in the generated script immediately before the column layout code that records the validation for every spanning header at every depth. Use indentation to mirror the nesting hierarchy. One line per span; leaf columns (no children of their own) need no line:
+**Mandatory Semantic Coherence Comment**: Append the coherence validation to the combination level comment recorded in Section 2.3. Include one line per spanning header at every depth, using indentation to mirror the nesting hierarchy. Leaf columns (no children of their own) need no line. When §2.3 recorded a prior for a sibling group, explicitly reconcile it on that group's coherence line:
 
 ```r
+# Combination levels detected: ...
 # Column semantic coherence:
-#   <span_L1_a>: children = [<child1>, <child2>, ...] → all belong (Type <A|B|C>)
+#   <span_L1_a>: children = [<child1>, <child2>, ...] → all belong (Type <A|B|C>) | prior: Signal N → Type X ✓ CONSISTENT
 #     <span_L2_a>: children = [<leaf1>, <leaf2>] → all belong (Type <A|B|C>)
-#     <span_L2_b>: children = [<leaf3>, <leaf4>] → all belong (Type <A|B|C>)
+#     <span_L2_b>: children = [<leaf3>, <leaf4>] → overlapping scopes (Type C) | prior: Signal 3 → Type C ✓ CONSISTENT
 #   <span_L1_b>: children = [<leaf5>, <leaf6>] → all belong (Type <A|B|C>)
 #   " ": children = [<leaf7>] → ungrouped / no semantic claim
 ```
 
-Rules: (1) Every non-leaf spanning header gets a line — including blank spans (`" "`). (2) If a child is itself a span, indent its line one level deeper. (3) Append `| CORRECTED: moved <child> to <new_parent>` on any line where the initial assignment was wrong. (4) Blank spans assert no semantic claim; record them as `→ ungrouped / no semantic claim`.
+Rules: (1) Every non-leaf spanning header gets a line — including blank spans (`" "`). (2) If a child is itself a span, indent its line one level deeper. (3) Append `| CORRECTED: moved <child> to <new_parent>` on any line where the initial assignment was wrong. (4) Blank spans assert no semantic claim; record them as `→ ungrouped / no semantic claim`. (5) Every §2.3 prior MUST appear on exactly one coherence line with `✓ CONSISTENT` or `⚠ OVERRIDE: <reason>`.
 
 ---
 

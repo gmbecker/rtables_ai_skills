@@ -86,7 +86,7 @@ Before writing layout code, inspect the shell and answer four questions:
 2. **What is the Column Header Topology?**
    - Classify the topology: asymmetric hierarchy (parent-dependent children), symmetric hierarchy (uniform children), sibling non-nested branches, multi-variable sub-columns, or cross-tabulation.
    - Identify spanning headers, leaf-level grouping variables, virtual combination levels (e.g., `"All Active"`), and non-nested comparison branches (e.g., `"Risk Difference (%) (95% CI)"`).
-   - **Semantic coherence check**: For every spanning header identified, verify that all leaf columns you are placing under it genuinely belong to the concept it names. If a column does not belong (e.g., `"Placebo"` under `"Active Treatment"`), it is under a **blank spanning label** at the same depth, not under the visible span. See [col_struct_layout.md](./col_struct_layout.md) Section 2.3 (Mandatory Semantic Coherence Validation Gate).
+   - **Semantic coherence check**: For every spanning header identified, verify that all leaf columns you are placing under it genuinely belong to the concept it names. If a column does not belong (e.g., `"Placebo"` under `"Active Treatment"`), it is under a **blank spanning label** at the same depth, not under the visible span. See [col_struct_layout.md](./col_struct_layout.md) Sections 2.3 (Combination Level Detection Gate) and 2.4 (Mandatory Semantic Coherence Validation Gate). If the combination level detection gate fires, load [`combo_levels.md`](./combo_levels.md) before continuing.
    - The grouping variable need not be a treatment arm — it can be any categorical subject classification (ADA status, biomarker category, exposure quartile, geographic region). The topology classification is the same regardless of what the variable represents.
 3. **What is the Row Faceting Hierarchy?**
    - Identify top-level sections, nested row groups (e.g., `AEBODSYS -> AEDECOD`, `RACE -> SEX`, `PARAM -> AVISIT`), which group headers carry marginal summary values (`summarize_row_groups`) vs. pure labels, and where labels sit (`label_pos = "topleft"`, `"visible"`, or `"hidden"`).
@@ -136,10 +136,11 @@ Consult **[row_struct_layout.md](./row_struct_layout.md)** to construct the row 
    - **Intermediate Nesting**: Use `at_sibling = "<anchor_var>"` (deepest anchor first) for analyses/splits at intermediate depths.
 2. **Place `summarize_row_groups()` for Marginal Summary Rows**: Immediately after each `split_rows_by*()` whose group header displays summary statistics. Use `child_labels = "visible"` **only** when multiple summary rows appear beneath a plain facet label.
 3. **Select Row Split Functions (`split_fun`)** → Defer to [row_struct_layout.md](./row_struct_layout.md) Section 5 (split function catalog, combo/overall levels, custom `make_split_fun` compositions). All split functions work identically for `split_rows_by` and `split_cols_by`.
-4. **Configure Label Placement** (`label_pos`, `child_labels`, `show_labels`) → Defer to [row_struct_layout.md](./row_struct_layout.md) Section 4.
-5. **Isolated Prototyping with Dummy Functions**:
+4. **Combination Level Detection Gate** → After mapping the row hierarchy (steps 1–3), run the Combination Level Detection Gate in [row_struct_layout.md](./row_struct_layout.md) Section 2, Step 4. If any virtual combination or overall row facets are detected, load [`combo_levels.md`](./combo_levels.md) before continuing.
+5. **Configure Label Placement** (`label_pos`, `child_labels`, `show_labels`) → Defer to [row_struct_layout.md](./row_struct_layout.md) Section 4.
+6. **Isolated Prototyping with Dummy Functions**:
    - Test `lyt_rows` using `dummy_one_row` and `dummy_n_rows_factory(k)` from [row_struct_layout.md](./row_struct_layout.md) to verify indentation, section dividers, and label visibility before introducing statistical functions.
-6. **Page-By Splits for Per-Facet Pagination**:
+7. **Page-By Splits for Per-Facet Pagination**:
    - When the table specification calls for a separate page per level of an outer variable (e.g., one page per lab parameter or per subgroup), use `split_rows_by(var, page_by = TRUE, page_prefix = "...")` as the outermost row split.
    - `page_by` splits must be the outermost row structure — they cannot have top-level siblings or be nested inside non-`page_by` splits. When wrapping a multi-section layout with a `page_by` split, all inner sections must use `at_sibling` anchoring (not `nested = FALSE`) to stay inside the `page_by` facet.
    - `page_by` only takes effect during pagination (`paginate_table()`, `export_as_txt()`, `export_as_pdf()`). When printed at the console or via `toString()` — neither of which paginates — the split renders as an ordinary row split.
