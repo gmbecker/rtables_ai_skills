@@ -32,8 +32,7 @@ Note: Percentages are based on the number of subjects in each treatment group.
 ```
 
 Programming Notes:
-1. Use ADSL as the analysis dataset.
-2. Percentages for categorical variables are based on column N.
+1. Percentages for categorical variables are based on column N.
 
 ---
 
@@ -61,10 +60,9 @@ Note: Percentages are based on the number of subjects of each sex in each treatm
 ```
 
 Programming Notes:
-1. Source dataset: ADAE with alt_counts_df = ADSL.
-2. Percentages use sex-specific denominators within each arm (e.g., Female subjects in Arm A).
-3. Risk differences use the Wald method.
-4. Sort SOC and PT by decreasing incidence within each sex subgroup.
+1. Percentages use sex-specific denominators within each arm (e.g., Female subjects in Arm A).
+2. Risk differences use the Wald method.
+3. Ordered by decreasing incidence of System Organ Class and Preferred Term within each sex subgroup.
 
 ---
 
@@ -92,8 +90,7 @@ Note: Percentages are based on the number of subjects in each treatment group.
 ```
 
 Programming Notes:
-1. Source dataset: ADSL.
-2. Percentages are based on column N.
+1. Percentages are based on column N.
 
 ---
 
@@ -119,9 +116,8 @@ Note: Each subject is counted once at their maximum CTC grade.
 ```
 
 Programming Notes:
-1. Source dataset: ADAE with alt_counts_df = ADSL.
-2. Each subject is counted once at their maximum (worst) CTC grade (AETOXGR).
-3. Risk differences use the Wald method.
+1. Each subject is counted once at their maximum (worst) CTC grade.
+2. Risk differences use the Wald method.
 
 ---
 
@@ -146,9 +142,8 @@ Note: Mean CFB and Diff columns are blank at Screening and Baseline.
 ```
 
 Programming Notes:
-1. Source dataset: ADVS with alt_counts_df = ADSL.
-2. Mean CFB and Diff columns are blank at Screening and Baseline (no change from baseline exists at those visits).
-3. Use descriptive statistics (not model-based) for means and differences.
+1. Mean CFB and Diff columns are blank at Screening and Baseline (no change from baseline exists at those visits).
+2. Use descriptive statistics (not model-based) for means and differences.
 
 ---
 
@@ -178,11 +173,9 @@ Note: EAIR = number of subjects with event / total patient-years * 100.
 ```
 
 Programming Notes:
-1. Source dataset: ADAE with alt_counts_df = ADSL.
-2. EAIR = (number of subjects with event / total patient-years) × 100.
-3. Follow-up variable: TRTDURD (treatment duration in days, on ADSL). Subjects with the event contribute time to first event; subjects without contribute full follow-up.
-4. First occurrence flag: derive from ADAE (first AE per subject per SOC/PT).
-5. Sort SOC and PT by decreasing EAIR. Prune empty levels before sorting.
+1. EAIR = (number of subjects with event / total patient-years) × 100.
+2. Follow-up time is treatment duration. Subjects with the event contribute time to first event; subjects without contribute full treatment duration.
+3. Ordered by decreasing EAIR of System Organ Class and Preferred Term. Only present non-zero rows.
 
 ---
 
@@ -209,9 +202,8 @@ ALB
 ```
 
 Programming Notes:
-1. Source dataset: ADLB.
-2. The N column shows the number of subjects with both baseline and post-baseline values.
-3. Cell values are counts of subjects shifting from baseline category (column) to post-baseline category (row).
+1. The N column shows the number of subjects with both baseline and post-baseline values.
+2. Cell values are counts of subjects shifting from baseline category (column) to post-baseline category (row).
 
 ---
 
@@ -249,7 +241,7 @@ CRP
 ```
 
 Programming Notes:
-1. Source dataset: ADLB with alt_counts_df = ADSL.
+1. Column header N counts reflect the Full Analysis Set.
 2. Parameter-specific decimal precision: ALT = 1 decimal, CRP = 2 decimals.
 
 ---
@@ -275,9 +267,8 @@ Note: Each subject is counted once per SOC and PT at their maximum grade.
 ```
 
 Programming Notes:
-1. Source dataset: ADAE with alt_counts_df = ADSL.
-2. Each subject is counted once at their maximum grade per PT.
-3. Sort SOC and PT by decreasing incidence. Prune empty levels.
+1. Each subject is counted once at their maximum grade per PT.
+2. Ordered by decreasing incidence of System Organ Class and Preferred Term. Only present non-zero rows.
 
 ---
 
@@ -304,8 +295,8 @@ Note: Subjects are counted once per medication class/name.
 ```
 
 Programming Notes:
-1. Source dataset: ADCM with alt_counts_df = ADSL.
-2. Sort all levels by decreasing incidence in the Total column.
+1. Percentages are based on the number of subjects in each treatment group.
+2. Ordered by decreasing incidence at all levels based on the Total column.
 
 ---
 
@@ -331,7 +322,7 @@ Race, n (%)
 ```
 
 Programming Notes:
-1. Source dataset: ADSL.
+1. Percentages are based on column N within each treatment-by-sex subgroup.
 
 ---
 
@@ -354,9 +345,8 @@ Note: Drug-related AEs are those with investigator-assessed relationship of "Rel
 ```
 
 Programming Notes:
-1. Source dataset: ADAE with alt_counts_df = ADSL.
-2. Drug-related AEs are those with AEREL == "RELATED" (or equivalent).
-3. Sort SOC and PT by decreasing incidence in the "All AEs" columns.
+1. Drug-related AEs are those with an investigator-assessed relationship of "Related".
+2. Ordered by decreasing incidence of System Organ Class and Preferred Term based on the "All AEs" columns.
 
 ---
 
@@ -383,9 +373,8 @@ Note: Change from Baseline columns are blank at Baseline.
 ```
 
 Programming Notes:
-1. Source dataset: ADVS.
-2. Change from Baseline columns are blank at Baseline.
-3. Use parameter-specific decimal precision.
+1. Change from Baseline columns are blank at Baseline.
+2. Use parameter-specific decimal precision.
 
 ---
 
@@ -412,10 +401,9 @@ LS Means from ANCOVA model with treatment and baseline value as covariates.
 ```
 
 Programming Notes:
-1. Source dataset: ADLB (or similar efficacy dataset) with alt_counts_df = ADSL.
-2. "All Active" LS Mean and difference should be derived via linear contrasts from the full ANCOVA model (not by pooling data).
-3. LS Means from ANCOVA model with treatment and baseline value as covariates.
-4. LS Mean Diff, CI, and p-value are blank in the Placebo (reference) column.
+1. "All Active" LS Mean and difference should be derived via linear contrasts from the full ANCOVA model (not by pooling data).
+2. LS Means from ANCOVA model with treatment and baseline value as covariates.
+3. LS Mean Diff, CI, and p-value are blank in the Placebo (reference) column.
 
 ---
 
@@ -437,9 +425,8 @@ Note: Subjects may be counted in both individual period columns but are counted 
 ```
 
 Programming Notes:
-1. Source dataset: ADAE with alt_counts_df = ADSL.
-2. Subjects may appear in both individual period columns but are counted only once in Cumulative.
-3. Individual period columns must prevent double-counting subjects who have multiple events within the same period.
+1. Subjects may appear in both individual period columns but are counted only once in Cumulative.
+2. Individual period columns must prevent double-counting subjects who have multiple events within the same period.
 
 ---
 
@@ -469,8 +456,7 @@ Note: Difference column shows mean difference (95% CI) of Positive vs Negative f
 ```
 
 Programming Notes:
-1. Source dataset: Immunogenicity analysis dataset with alt_counts_df = ADSL (or subject-level ADA dataset).
-2. Difference column shows mean difference (95% CI) between Positive and Negative groups.
+1. Difference column shows mean difference (95% CI) between Positive and Negative groups.
 
 ---
 
@@ -503,7 +489,7 @@ Note: Exposure quartiles are based on individual AUC values.
 ```
 
 Programming Notes:
-1. Source dataset: Biomarker analysis dataset merged with PK exposure quartiles.
+1. Exposure quartiles are based on individual AUC values.
 2. No difference or comparison columns.
 
 ---
@@ -607,8 +593,7 @@ Note: Subjects are counted once per category. Events are total occurrences.
 ```
 
 Programming Notes:
-1. Source dataset: ADAE with alt_counts_df = ADSL.
-2. Percentages are based on column N from ADSL.
+1. Percentages are based on the number of subjects in each treatment group. "Subjects" rows count unique subjects; "events" rows count total occurrences.
 
 ---
 
@@ -640,8 +625,7 @@ SOC/PT section counts each subject once per SOC and PT.
 ```
 
 Programming Notes:
-1. Source dataset: ADAE with alt_counts_df = ADSL.
-2. Sort SOC and PT in Section 3 by decreasing incidence.
+1. Ordered by decreasing incidence of System Organ Class and Preferred Term in the SOC/PT section.
 
 ---
 
@@ -667,7 +651,7 @@ Note: Subjects are counted once per category.
 ```
 
 Programming Notes:
-3. Percentages based on subjects randomized to each arm.
+1. Percentages based on subjects randomized to each arm.
 
 ---
 
@@ -723,7 +707,7 @@ Stratum B
 ```
 
 Programming Notes:
-1. Source dataset: Efficacy analysis dataset
+1. LS Mean Diff, CI, and p-value are from an ANCOVA model with treatment and baseline value as covariates.
 
 ---
 
@@ -771,8 +755,9 @@ Percentages are based on the number of subjects in each treatment group (not the
 ```
 
 Programming Notes:
-1. Source dataset: ADAE filtered to drug-related AEs only (AEREL == "RELATED"), with alt_counts_df = ADSL (unfiltered, full safety population).
-2. Percentages are out of total arm patient count.
+1. Only drug-related TEAEs (investigator-assessed) are included.
+2. Percentages are based on the number of subjects in each treatment group — i.e., the full Safety Analysis Set, not the number of subjects with drug-related AEs.
+3. Risk differences use the Wald method.
 
 ---
 
@@ -1057,10 +1042,10 @@ Note: Difference shows mean difference (95% CI) of each country vs CHN.
 ```
 
 Programming Notes:
-1. Source dataset: ADLB (from formatters::ex_adlb) with alt_counts_df = ADSL (from formatters::ex_adsl). Filter to PARAMCD %in% c("ALT", "CRP"), AVISIT %in% c("BASELINE", "WEEK 1 DAY 8"), COUNTRY %in% c("CHN", "USA", "JPN").
-2. Grouping variable is COUNTRY (not treatment arm). Reference group: CHN.
-3. Difference columns show mean difference (95% CI) vs CHN for each non-reference country.
-4. Difference columns are blank for n and Median rows.
+1. Grouping variable is country (not treatment arm). Reference group: CHN.
+2. Difference columns show mean difference (95% CI) vs CHN for each non-reference country.
+3. Difference columns are blank for n and Median rows.
+4. Use data from the formatters package (not pharmaverseadamjnj). Include only ALT and CRP parameters at Baseline and Week 1 Day 8 for countries CHN, USA, and JPN.
 
 ---
 
@@ -1087,10 +1072,10 @@ Note: Incidence difference shows each stratum vs A (reference).
 ```
 
 Programming Notes:
-1. Source dataset: ADAE (from formatters::ex_adae) with alt_counts_df = ADSL (from formatters::ex_adsl).
-2. Grouping variable is STRATA1 (stratification factor, not treatment arm). Reference: Stratum A.
-3. Incidence differences use the Wald method.
-4. Sort SOC and PT by decreasing incidence within the reference stratum.
+1. Grouping variable is the stratification factor (not treatment arm). Reference: Stratum A.
+2. Incidence differences use the Wald method.
+3. Ordered by decreasing incidence of System Organ Class and Preferred Term within the reference stratum.
+4. Use data from the formatters package (not pharmaverseadamjnj).
 
 ---
 
@@ -1116,9 +1101,9 @@ Note: Rate difference shows each comparison factory minus Factory A (reference).
 
 Programming Notes:
 1. Domain: Manufacturing quality control (non-pharma). Synthetic dataset.
-2. Source dataset: Defect event dataset (one row per item-defect) with alt_counts_df = item-level inspection dataset (one row per item).
-3. Grouping variable is FACTORY. Reference: Factory A.
-4. Each item counted once per defect type. Percentages based on total items inspected per factory.
+2. The analysis dataset has one row per item-defect. Percentages are based on total items inspected per factory (one row per item in the denominator population).
+3. Grouping variable is factory. Reference: Factory A.
+4. Each item is counted once per defect type.
 
 ---
 
@@ -1141,9 +1126,10 @@ Median         xx.x          xx.x          xx.x          xx.x          xx.x     
 ```
 
 Programming Notes:
-1. Source dataset: ADVS (from formatters::ex_advs) with alt_counts_df = ADSL (from formatters::ex_adsl). Filter to PARAMCD == "DIABP", AVISIT == "WEEK 1 DAY 8", SEX %in% c("F", "M").
-2. Outer grouping variable is STRATA1 (stratification factor, not treatment arm).
-3. Inner subgroup variable is SEX. Total column includes both sexes within each stratum.
+1. Grouping variable is the stratification factor (not treatment arm). Inner subgroup variable is sex.
+2. Total column includes both sexes within each stratum.
+3. Include only diastolic blood pressure at Week 1 Day 8.
+4. Use data from the formatters package (not pharmaverseadamjnj).
 
 ---
 
@@ -1168,10 +1154,10 @@ Note: Percentages based on column N within each stratum-sex combination.
 ```
 
 Programming Notes:
-1. Source dataset: ADAE (from formatters::ex_adae) with alt_counts_df = ADSL (from formatters::ex_adsl). Filter to SEX %in% c("F", "M").
-2. Outer grouping variable is STRATA1 (not treatment arm). Inner subgroup: SEX.
-3. "Both Sexes" is the within-stratum total column.
-4. Sort SOC by decreasing incidence in the "Both Sexes" column of the first stratum.
+1. Grouping variable is the stratification factor (not treatment arm). Inner subgroup variable is sex.
+2. "Both Sexes" is the within-stratum total column.
+3. Ordered by decreasing incidence of System Organ Class in the "Both Sexes" column of the first stratum.
+4. Use data from the formatters package (not pharmaverseadamjnj).
 
 ---
 
@@ -1206,7 +1192,7 @@ Note: Revenue in USD. Each transaction counted once.
 
 Programming Notes:
 1. Domain: Retail analytics (non-pharma). Synthetic dataset.
-2. Outer grouping variable is REGION. Inner subgroup: CHANNEL.
+2. Outer grouping variable is region. Inner subgroup: sales channel.
 3. "All Channels" is the within-region total column.
 4. No difference or comparison columns.
 
@@ -1246,14 +1232,11 @@ Note: Differences show mean difference (95% CI) of each active arm vs each contr
 ```
 
 Programming Notes:
-1. Source dataset: ADLB (from formatters::ex_adlb) with alt_counts_df = ADSL (from formatters::ex_adsl). Filter to PARAMCD %in% c("ALT", "CRP"), AVISIT %in% c("BASELINE", "WEEK 1 DAY 8"). ARM mapped to DOSE: "B: Placebo" → "Placebo", "A: Drug X" → "Low Dose", "C: Combination" → "High Dose".
-2. Grouping variable is DOSE. **Two** control groups: c("Placebo", "Low Dose"). One real active: "High Dose".
-3. **Combination level**: "Any Active" (valname = "ANY_ACTIVE") pools Low Dose + High Dose. `is_control = FALSE` places it under the active span.
-4. Column structure uses `grouped_cols_w_diffs` with `non_active_grp = c("Placebo", "Low Dose")`, `combo_map_df` defining the "Any Active" combo. Non-active span is "Control Arms". Active span is "Active Arms" over High Dose and Any Active.
-5. Default comparison behavior: each active arm (High Dose, Any Active) compared against each control arm (Placebo, Low Dose) → 2 × 2 = 4 difference columns.
-6. `combo_map_df` is a data.frame with columns: `valname`, `label`, `levelcombo` (list-column), `exargs` (list-column), `is_control`. One row: `("ANY_ACTIVE", "Any Active", c("Low Dose", "High Dose"), list(), FALSE)`.
-7. Difference columns show mean difference (95% CI). Blank for n and Median rows.
-8. Use `propose_column_widths()` to prevent cell truncation.
+1. Treatment arms are mapped to dose levels: Placebo, Low Dose, and High Dose. Two control groups: Placebo and Low Dose. One active: High Dose.
+2. "Any Active" combines Low Dose and High Dose. It is classified as an active arm.
+3. Each active arm (High Dose, Any Active) is compared against each control arm (Placebo, Low Dose) — producing 4 difference columns.
+4. Difference columns show mean difference (95% CI). Blank for n and Median rows.
+5. Use data from the formatters package (not pharmaverseadamjnj). Include only ALT and CRP parameters at Baseline and Week 1 Day 8.
 
 ---
 
@@ -1280,16 +1263,12 @@ Note: Differences show High Dose vs Placebo, Any Active vs Placebo, and High Dos
 ```
 
 Programming Notes:
-1. Source dataset: ADAE (from formatters::ex_adae) with alt_counts_df = ADSL (from formatters::ex_adsl). ARM mapped to DOSE: "B: Placebo" → "Placebo", "A: Drug X" → "Low Dose", "C: Combination" → "High Dose".
-2. Grouping variable is DOSE. One control: "Placebo". Two real active: "Low Dose", "High Dose".
-3. **Combination level**: "Any Active" (valname = "ANY_ACTIVE") pools Low Dose + High Dose. `is_control = FALSE` places it under the active span.
-4. Column structure uses `grouped_cols_w_diffs` with `non_active_grp = "Placebo"`, `combo_map_df` defining the "Any Active" combo, and an **explicit `comp_map`** that overrides default comparison behavior. Non-active span is blank (" "). Active span is "Active Arms" over Low Dose, High Dose, and Any Active.
-5. `comp_map` selects exactly 3 comparisons (not the default 3 × 1 = 3): High Dose vs Placebo, Any Active vs Placebo, and High Dose vs Low Dose (active-vs-active). Low Dose gets no difference column of its own.
-6. `comp_map` is a data.frame with columns: `active`, `comparator`, `active_is_combo`, `comparator_is_combo`. Three rows: `("High Dose", "Placebo", FALSE, FALSE)`, `("ANY_ACTIVE", "Placebo", TRUE, FALSE)`, `("High Dose", "Low Dose", FALSE, FALSE)`.
-7. `combo_map_df` is a data.frame with columns: `valname`, `label`, `levelcombo` (list-column), `exargs` (list-column), `is_control`. One row: `("ANY_ACTIVE", "Any Active", c("Low Dose", "High Dose"), list(), FALSE)`.
-8. Row structure: overall count → SOC (AEBODSYS) → PT (AEDECOD), using split_rows_by + summarize_row_groups at each level.
-9. Incidence differences use the Wald method.
-10. Sort SOC and PT by decreasing incidence within the Placebo column.
+1. Treatment arms are mapped to dose levels: Placebo, Low Dose, and High Dose. One control: Placebo. Two active: Low Dose and High Dose.
+2. "Any Active" combines Low Dose and High Dose. It is classified as an active arm.
+3. Exactly three comparisons are shown: High Dose vs Placebo, Any Active vs Placebo, and High Dose vs Low Dose. Low Dose has no difference column of its own.
+4. Incidence differences use the Wald method.
+5. Ordered by decreasing incidence of System Organ Class and Preferred Term within the Placebo column.
+6. Use data from the formatters package (not pharmaverseadamjnj).
 
 ---
 
@@ -1315,10 +1294,9 @@ Percentages for Smoker are based on column N within each sex/race group.
 ```
 
 Programming Notes:
-1. Source dataset: ADSL.
-2. No Total column. No spanning labels. Five leaf columns: Male, Female, White, Black or African American, Asian.
-3. SEX and RACE are two separate variables — do NOT create a synthetic combined variable or duplicate rows.
-4. Column counts (N=xx) shown at leaf level.
+1. No Total column. No spanning labels. Five leaf columns: Male, Female, White, Black or African American, Asian.
+2. Sex and Race are two separate variables — do NOT create a synthetic combined variable or duplicate rows.
+3. Column counts (N=xx) shown at leaf level.
 
 ---
 
@@ -1343,9 +1321,9 @@ Percentages based on column N within each department/tenure group.
 ```
 
 Programming Notes:
-1. Domain: HR analytics (non-pharma). Synthetic dataset with variables: DEPT (Engineering, Sales, HR), TENURE_BAND (<2 Years, 2–5 Years, >5 Years), ENG_SCORE (numeric), RECOMMEND (Y/N flag), STAY_2YR (Y/N flag).
-2. No Total column. No spanning labels. Six leaf columns across two orthogonal variables (DEPT and TENURE_BAND).
-3. DEPT and TENURE_BAND are two separate variables — do NOT create a synthetic combined variable or duplicate rows.
+1. Domain: HR analytics (non-pharma). Synthetic dataset with variables for department, tenure band, engagement score, recommendation flag, and retention flag.
+2. No Total column. No spanning labels. Six leaf columns across two orthogonal variables (department and tenure band).
+3. Department and tenure band are two separate variables — do NOT create a synthetic combined variable or duplicate rows.
 4. Column counts (N=xx) shown at leaf level.
 
 ---
@@ -1379,7 +1357,7 @@ Safety Analysis Set defined as subjects who received at least one dose (SAFFL ==
 ```
 
 Programming Notes:
-1. Source dataset: ADSL. Only subjects in the Safety Analysis Set (those who received at least one dose of study drug) are included.
+1. Only subjects in the Safety Analysis Set (those who received at least one dose of study drug) are included.
 2. Column header N=XXX counts reflect the Safety Analysis Set — i.e., the number of treated subjects in each arm. Subjects who were randomized but never treated (e.g., screen failures) must not contribute to N counts.
 3. Percentages for categorical variables are based on the Safety Analysis Set N within each treatment group. The denominator is the same population that defines the column header counts — the treated subjects in that arm.
 
@@ -1414,6 +1392,6 @@ Percentages and column header N counts are based on the full Safety Analysis Set
 ```
 
 Programming Notes:
-1. Source dataset: ADSL. The analysis rows include only subjects in the Safety Analysis Set who discontinued from the study. Descriptive statistics (means, medians, counts) are computed from this subset only.
+1. The analysis rows include only subjects in the Safety Analysis Set who discontinued from the study. Descriptive statistics (means, medians, counts) are computed from this subset only.
 2. Column header N=XXX counts reflect the full Safety Analysis Set (all treated subjects), not the discontinued subset. A discontinued subject is a strict subset of the safety population.
 3. Percentages for categorical variables are based on the full Safety Analysis Set N within each treatment group — i.e., the denominator for each percentage is the total number of treated subjects in that arm, not the number who discontinued in that arm.
