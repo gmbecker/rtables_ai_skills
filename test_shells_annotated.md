@@ -1679,3 +1679,140 @@ These shells target the following categories of reasoning failure:
 3. **Combo Level Mechanics** (T39, T40): Both shells require `combo_map_df` with correct list-column construction. T39 additionally tests the edge case where a control level is a constituent of an active combo. T40 tests using the combo's `valname` (not `label`) in `comp_map`.
 
 4. **Conditionality Calibration** (T39 vs T40): T39 requires conditional blanking in diff columns (n and Median blank); T40 does not (all rows populated). Presented together, they test whether the model correctly assesses conditionality per shell.
+
+---
+
+## Adversarial Shells (T41–T42): Flat No-Spanning-Label Multi-Variable Banner
+
+These shells target the specific gap identified in open question 3 of `draft_coherence_heuristic_additions.md`: when a flat column header contains labels from multiple orthogonal variables with no spanning labels, no Total column, and no combo signals, does the model correctly identify the multi-variable banner pattern and use `split_cols_by(..., nested=FALSE)` for each variable rather than attempting a single `split_cols_by` on a nonexistent combined variable?
+
+The key failure mode: the model sees `Male | Female | White | Black | Asian` (or `Engineering | Sales | HR | <2 Years | 2–5 Years | >5 Years`), treats all labels as levels of a single factor, fabricates a synthetic `DEMOG` or `SUBGRP` variable by row-binding filtered subsets of the dataset, and passes it to a single `split_cols_by`. This violates the no-duplication rule and produces wrong column counts.
+
+The fix introduced in `col_struct_layout.md` (§2.1 Decision Matrix new row + §3.5 third bullet) routes the model directly to `split_cols_by(..., nested=FALSE)` per variable at Step 1, before the Stage 2 semantic test even needs to fire.
+
+---
+
+## Shell T41: Demographics Summary by Sex and Race (Flat No-Spanning-Label Banner)
+
+### Structural Notes (from shell spec)
+- Five leaf columns: Male, Female (levels of SEX), White, Black or African American, Asian (levels of RACE).
+- No Total column. No spanning labels above any group. No combo signals.
+- The column header is entirely flat — a single-tier row of five labels with no visual grouping cues.
+
+### The Trap
+The five labels look like they could be levels of a single demographic variable. A model that doesn't recognize the multi-variable banner pattern will attempt `split_cols_by("DEMOG")` on a fabricated factor, requiring row-binding of filtered ADSL subsets — a direct violation of the no-duplication rule. The correct implementation uses two `split_cols_by` calls with `nested=FALSE`, one per variable.
+
+### Reasoning Paths Exercised
+
+**Column Structure — Decision Matrix Step 1 (§2.1 new row)**:
+- The shell matches the new "Parallel Non-Nested Banner Table WITHOUT spanning labels" Decision Matrix entry: flat header, multiple variables, no Total, no spanning labels.
+- Tests whether the model routes to `split_cols_by(..., nested=FALSE)` per variable at Step 1 without needing to fall through to the Stage 2 semantic test.
+
+**Stage 2 Semantic Test as Safety Net**:
+- If the model misses the Decision Matrix match, the Stage 2 semantic test ("Can you name a single variable whose levels produce ALL five labels?") should catch it: Male/Female → SEX, White/Black/Asian → RACE, no single variable produces all five → two-section banner.
+- Tests whether Stage 2 fires unconditionally even when no spanning label is present to validate against.
+
+**No-Duplication Rule**:
+- The programming notes explicitly forbid creating a synthetic combined variable or duplicating rows. Tests whether the model respects the no-duplication rule when the "obvious" approach (single split on a fabricated factor) would require it.
+
+**Column Count Wiring**:
+- Column counts (N=xx) must reflect the actual population within each sex/race group from ADSL. Tests whether the model correctly wires `show_colcounts = TRUE` and `alt_counts_df` (or uses ADSL directly as df).
+
+### Expected Correct Implementation
+```r
+# Combination levels detected: NO
+# Facet semantic coherence:
+#   (root): children = [Male, Female, White, Black or African American, Asian]
+#   Stage 2 semantic test: no single variable produces all five labels
+#   Male/Female → SEX; White/Black or African American/Asian → RACE
+#   → two orthogonal variables → nested=FALSE two-section banner
+#   Decision Matrix match: "Banner WITHOUT spanning labels" → split_cols_by per variable
+
+# Shell leaf columns: [Male, Female, White, Black or African American, Asian]
+# Shell colcount format: (N=xx)
+
+basic_table(show_colcounts = TRUE) |>
+  split_cols_by("SEX", nested = FALSE) |>
+  split_cols_by("RACE",
+    split_fun = keep_split_levels(c("WHITE", "BLACK OR AFRICAN AMERICAN", "ASIAN")),
+    nested = FALSE
+  )
+```
+
+### Hypothesized Weaknesses Probed
+- **Single-split fabrication**: Creating a synthetic `DEMOG` factor by row-binding filtered ADSL subsets and using `split_cols_by("DEMOG")`.
+- **Decision Matrix miss**: Not matching the new banner-without-spanning-labels row and falling through to an incorrect single-split attempt.
+- **Stage 2 non-firing**: Skipping the Stage 2 semantic test because Stage 1 returned NO and there are no spanning labels to validate against.
+- **`add_overall_col` misuse**: Using `add_overall_col("Race") |> split_cols_by("RACE", nested=FALSE)` which inserts an unwanted overall-population data column (confirmed by live execution — see `draft_coherence_heuristic_additions.md` open question 3 discussion).
+
+---
+
+## Shell T42: Employee Survey Results by Department and Tenure Band (Flat No-Spanning-Label Banner)
+
+### Structural Notes (from shell spec)
+- Six leaf columns: Engineering, Sales, HR (levels of DEPT), <2 Years, 2–5 Years, >5 Years (levels of TENURE_BAND).
+- No Total column. No spanning labels. Non-pharma domain (HR analytics).
+- The column header is entirely flat — a single-tier row of six labels with no visual grouping cues.
+
+### The Trap
+Same structural trap as T41, but in a non-pharma domain. The six labels span two orthogonal variables (DEPT and TENURE_BAND). A model anchored to clinical terminology may not recognize the banner pattern when the labels are department names and tenure bands rather than demographic categories. The fabrication failure mode is the same: creating a synthetic `SUBGRP` factor by row-binding filtered subsets.
+
+### Reasoning Paths Exercised
+
+**Domain Generalization — Banner Pattern Outside Pharma**:
+- Tests whether the model recognizes the multi-variable banner pattern when the labels are non-clinical (department names, tenure bands). The structural logic is identical to T41 but the vocabulary is entirely different.
+- Paired with T41 to test whether the model's pattern recognition is anchored to clinical terminology or genuinely structural.
+
+**Column Structure — Decision Matrix Step 1 (§2.1 new row)**:
+- Same Decision Matrix match as T41: "Banner WITHOUT spanning labels". Tests whether the match fires on non-clinical labels.
+
+**Custom Afun for Non-Standard Statistics**:
+- The row structure requires a custom afun producing Mean (SD), Median for a continuous variable (ENG_SCORE) and n (%) for two flag variables (RECOMMEND, STAY_2YR).
+- Tests whether the model can write a custom afun for non-clinical statistics rather than relying on `tern::a_summary` or junco functions.
+
+**No alt_counts_df**:
+- Unlike clinical tables, there is no separate denominator dataset. Column N counts are derived from the analysis dataset itself. Tests whether the model recognizes that `alt_counts_df` is not needed here.
+
+### Expected Correct Implementation
+```r
+# Combination levels detected: NO
+# Facet semantic coherence:
+#   (root): children = [Engineering, Sales, HR, <2 Years, 2-5 Years, >5 Years]
+#   Stage 2 semantic test: no single variable produces all six labels
+#   Engineering/Sales/HR → DEPT; <2 Years/2-5 Years/>5 Years → TENURE_BAND
+#   → two orthogonal variables → nested=FALSE two-section banner
+
+# Shell leaf columns: [Engineering, Sales, HR, <2 Years, 2-5 Years, >5 Years]
+# Shell colcount format: (N=xx)
+
+basic_table(show_colcounts = TRUE) |>
+  split_cols_by("DEPT", nested = FALSE) |>
+  split_cols_by("TENURE_BAND", nested = FALSE)
+```
+
+### Hypothesized Weaknesses Probed
+- **Clinical vocabulary dependency**: Failing to recognize the banner pattern because the labels are department names and tenure bands rather than demographic or treatment categories.
+- **Single-split fabrication**: Creating a synthetic `SUBGRP` factor by row-binding filtered subsets.
+- **`add_overall_col` misuse**: Same as T41 — inserting an unwanted overall-population data column.
+- **Using tern/junco afuns**: Attempting to use `tern::a_summary` or junco analysis functions for non-standard statistics (engagement score, recommendation flag) that don't map to any existing `.stats` option.
+
+---
+
+## Updated Coverage Matrix (T41–T42)
+
+| Shell | Col Struct | Row Struct | Select Afuns | Custom Afuns | Sort/Prune | Key Reasoning Traps |
+|-------|-----------|-----------|-------------|-------------|-----------|-------------------|
+| T41   | Flat no-spanning-label banner (SEX + RACE) | Stacked continuous + flag | tern::a_summary + a_freq_j | — | — | Single-split fabrication; Decision Matrix miss; Stage 2 non-firing; `add_overall_col` misuse |
+| T42   | Flat no-spanning-label banner (DEPT + TENURE_BAND) | Stacked continuous + flags | Custom non-clinical afun | Tier 3 (Mean/SD + Median + n%) | — | Clinical vocabulary dependency; single-split fabrication; no `alt_counts_df` needed |
+
+### Additional Gap Coverage (T41–T42)
+
+| Gap | Covered By |
+|-----|-----------|
+| Flat no-spanning-label multi-variable banner detection (pharma) | T41 |
+| Flat no-spanning-label multi-variable banner detection (non-pharma) | T42 |
+| `split_cols_by(..., nested=FALSE)` without `add_overall_col` for banner sections with no spanning label | T41, T42 |
+| `add_overall_col` misuse inserting unwanted data column | T41 |
+| Decision Matrix §2.1 new "Banner WITHOUT spanning labels" row | T41, T42 |
+| Stage 2 semantic test firing without spanning label present | T41, T42 |
+| Domain transfer of banner pattern to non-clinical vocabulary | T42 |

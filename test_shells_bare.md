@@ -1290,3 +1290,60 @@ Programming Notes:
 8. Row structure: overall count → SOC (AEBODSYS) → PT (AEDECOD), using split_rows_by + summarize_row_groups at each level.
 9. Incidence differences use the Wald method.
 10. Sort SOC and PT by decreasing incidence within the Placebo column.
+
+---
+
+## Shell T41: Demographics Summary by Sex and Race (Flat No-Spanning-Label Banner)
+
+```
+TSFDM-BANNER: Demographics Summary by Sex and Race; Safety Analysis Set
+
+————————————————————————————————————————————————————————————————————————————————————
+                    Male   Female   White   Black or African American   Asian
+————————————————————————————————————————————————————————————————————————————————————
+Age (years)
+  Mean (SD)        xx.x   xx.x     xx.x              xx.x              xx.x
+  Median           xx.x   xx.x     xx.x              xx.x              xx.x
+BMI (kg/m²)
+  Mean (SD)        xx.x   xx.x     xx.x              xx.x              xx.x
+  Median           xx.x   xx.x     xx.x              xx.x              xx.x
+Smoker, n (%)      xx      xx       xx                xx                xx
+————————————————————————————————————————————————————————————————————————————————————
+
+Note: No Total column. No spanning labels above any column group.
+Percentages for Smoker are based on column N within each sex/race group.
+```
+
+Programming Notes:
+1. Source dataset: ADSL.
+2. No Total column. No spanning labels. Five leaf columns: Male, Female, White, Black or African American, Asian.
+3. SEX and RACE are two separate variables — do NOT create a synthetic combined variable or duplicate rows.
+4. Column counts (N=xx) shown at leaf level.
+
+---
+
+## Shell T42: Employee Survey Results by Department and Tenure Band (Flat No-Spanning-Label Banner)
+
+```
+SURV01: Employee Engagement Survey Results by Department and Tenure Band; All Respondents
+
+————————————————————————————————————————————————————————————————————————————————————————————————
+                         Engineering   Sales   HR   <2 Years   2–5 Years   >5 Years
+————————————————————————————————————————————————————————————————————————————————————————————————
+Overall Engagement Score
+  Mean (SD)                 xx.x        xx.x   xx.x    xx.x       xx.x        xx.x
+  Median                    xx.x        xx.x   xx.x    xx.x       xx.x        xx.x
+Would Recommend, n (%)       xx          xx     xx      xx         xx          xx
+Plan to Stay >=2yr, n (%)    xx          xx     xx      xx         xx          xx
+————————————————————————————————————————————————————————————————————————————————————————————————
+
+Note: No Total column. No spanning labels above any column group.
+Domain: HR analytics (non-pharma). Synthetic dataset.
+Percentages based on column N within each department/tenure group.
+```
+
+Programming Notes:
+1. Domain: HR analytics (non-pharma). Synthetic dataset with variables: DEPT (Engineering, Sales, HR), TENURE_BAND (<2 Years, 2–5 Years, >5 Years), ENG_SCORE (numeric), RECOMMEND (Y/N flag), STAY_2YR (Y/N flag).
+2. No Total column. No spanning labels. Six leaf columns across two orthogonal variables (DEPT and TENURE_BAND).
+3. DEPT and TENURE_BAND are two separate variables — do NOT create a synthetic combined variable or duplicate rows.
+4. Column counts (N=xx) shown at leaf level.

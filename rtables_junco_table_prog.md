@@ -71,6 +71,14 @@ Always follow this 6-stage workflow when programming a table from a shell or spe
 | `LOG_LEVEL` | `artifacts` | `none`: no log file, skip all **Log** steps. `artifacts`: structured decision artifacts only. `full`: complete verbatim stage response. |
 | `LOG_DIR` | directory of the implementation script | Absolute or relative path to the directory where the log file is written. |
 
+**The very first action of Stage 1** — before any shell analysis — is to write the following comment as the first line of `<SHELL_ID>.R`, substituting the resolved absolute path:
+
+```r
+# Build log: <LOG_DIR>/<SHELL_ID>_build_log.md
+```
+
+This resolves both `LOG_DIR` and `SHELL_ID` to concrete values at the start of the workflow. All subsequent **Log** steps append to the path stated in that comment. If `LOG_LEVEL` is `none`, write the comment anyway but skip all **Log** steps.
+
 When `LOG_LEVEL` is not `none`: create the file at `<LOG_DIR>/<SHELL_ID>_build_log.md` with a `# Build Log: <SHELL_ID>` header before Stage 1 if it does not exist. Append each stage's output under a `## Stage N: <title>` heading.
 
 ---
@@ -86,7 +94,7 @@ Before writing layout code, inspect the shell and answer four questions:
 2. **What is the Column Header Topology?**
    - Classify the topology: asymmetric hierarchy (parent-dependent children), symmetric hierarchy (uniform children), sibling non-nested branches, multi-variable sub-columns, or cross-tabulation.
    - Identify spanning headers, leaf-level grouping variables, virtual combination levels (e.g., `"All Active"`), and non-nested comparison branches (e.g., `"Risk Difference (%) (95% CI)"`).
-   - **Semantic coherence check**: For every spanning header identified, verify that all leaf columns you are placing under it genuinely belong to the concept it names. If a column does not belong (e.g., `"Placebo"` under `"Active Treatment"`), it is under a **blank spanning label** at the same depth, not under the visible span. See [col_struct_layout.md](./col_struct_layout.md) Sections 2.3 (Combination Level Detection Gate) and 2.4 (Mandatory Semantic Coherence Validation Gate). If the combination level detection gate fires, load [`combo_levels.md`](./combo_levels.md) before continuing.
+   - **Semantic coherence check**: For every spanning header identified, verify that all leaf columns you are placing under it genuinely belong to the concept it names. If a column does not belong (e.g., `"Placebo"` under `"Active Treatment"`), it is under a **blank spanning label** at the same depth, not under the visible span. See [col_struct_layout.md](./col_struct_layout.md) Sections 2.3–2.4 and [`facet_structure_coherence.md`](./facet_structure_coherence.md) for the full validation procedure. If the combination level detection gate fires, load [`combo_levels.md`](./combo_levels.md) before continuing.
    - The grouping variable need not be a treatment arm — it can be any categorical subject classification (ADA status, biomarker category, exposure quartile, geographic region). The topology classification is the same regardless of what the variable represents.
 3. **What is the Row Faceting Hierarchy?**
    - Identify top-level sections, nested row groups (e.g., `AEBODSYS -> AEDECOD`, `RACE -> SEX`, `PARAM -> AVISIT`), which group headers carry marginal summary values (`summarize_row_groups`) vs. pure labels, and where labels sit (`label_pos = "topleft"`, `"visible"`, or `"hidden"`).
@@ -136,7 +144,7 @@ Consult **[row_struct_layout.md](./row_struct_layout.md)** to construct the row 
    - **Intermediate Nesting**: Use `at_sibling = "<anchor_var>"` (deepest anchor first) for analyses/splits at intermediate depths.
 2. **Place `summarize_row_groups()` for Marginal Summary Rows**: Immediately after each `split_rows_by*()` whose group header displays summary statistics. Use `child_labels = "visible"` **only** when multiple summary rows appear beneath a plain facet label.
 3. **Select Row Split Functions (`split_fun`)** → Defer to [row_struct_layout.md](./row_struct_layout.md) Section 5 (split function catalog, combo/overall levels, custom `make_split_fun` compositions). All split functions work identically for `split_rows_by` and `split_cols_by`.
-4. **Combination Level Detection Gate** → After mapping the row hierarchy (steps 1–3), run the Combination Level Detection Gate in [row_struct_layout.md](./row_struct_layout.md) Section 2, Step 4. If any virtual combination or overall row facets are detected, load [`combo_levels.md`](./combo_levels.md) before continuing.
+4. **Combination Level Detection Gate** → After mapping the row hierarchy (steps 1–3), run the Combination Level Detection Gate in [row_struct_layout.md](./row_struct_layout.md) Section 2, Step 4 (see also [`facet_structure_coherence.md`](./facet_structure_coherence.md)). If any virtual combination or overall row facets are detected, load [`combo_levels.md`](./combo_levels.md) before continuing.
 5. **Configure Label Placement** (`label_pos`, `child_labels`, `show_labels`) → Defer to [row_struct_layout.md](./row_struct_layout.md) Section 4.
 6. **Isolated Prototyping with Dummy Functions**:
    - Test `lyt_rows` using `dummy_one_row` and `dummy_n_rows_factory(k)` from [row_struct_layout.md](./row_struct_layout.md) to verify indentation, section dividers, and label visibility before introducing statistical functions.
@@ -199,13 +207,13 @@ Before executing `build_table()`, verify all **Seven Cross-Dimension Integration
 **Mandatory Contract Verification Comment Block**: Include a structured comment block immediately before `build_table()` that records the applicability of each contract. Format:
 
 ```r
-# Contract verification (emit observed condition → action for each; omit line or write "no action" if not applicable):
-#   C1 (alt_counts_df): <condition> → ACTION REQUIRED: alt_counts_df = <dataset>
-#   C2 (ref_path):      <condition> → ACTION REQUIRED: <mechanism>
-#   C3 (format sync):   <condition> → ACTION REQUIRED: <mechanism>
-#   C4 (split_label):   <condition> → ACTION REQUIRED: remove
-#   C5 (topleft):       <condition> → ACTION REQUIRED: <N> topleft splits + append_topleft
-#   C7 (mixed nesting): <condition> → ACTION REQUIRED: <mechanism>
+# Contract verification (all 6 lines mandatory; write "no action" when not applicable):
+#   C1 (alt_counts_df): <condition> → ACTION REQUIRED: alt_counts_df = <dataset> | no action
+#   C2 (ref_path):      <condition> → ACTION REQUIRED: <mechanism> | no action
+#   C3 (format sync):   <condition> → ACTION REQUIRED: <mechanism> | no action
+#   C4 (split_label):   <condition> → ACTION REQUIRED: remove | no action
+#   C5 (topleft):       <condition> → ACTION REQUIRED: <N> topleft splits + append_topleft | no action
+#   C7 (mixed nesting): <condition> → ACTION REQUIRED: <mechanism> | no action
 ```
 
 **Per-Call Decision Comment**: For each `summarize_row_groups()` and `analyze()` call, include a structured comment immediately above the call:
@@ -311,14 +319,14 @@ When columns represent multiple variables or statistics rather than pure subpopu
 
 ### Contract 6: No Data Duplication (Row-Count Preservation Invariant)
 - The datasets passed to `build_table(lyt, df, alt_counts_df = ...)` must have the **same number of rows** as the source datasets after filtering and joining.
-- **Mandatory verification assertion**: Before calling `build_table()`, include:
+- **Mandatory verification assertion**: Before calling `build_table()`, always include the following single-expression check. Substitute `alt_counts_df`, `df`, and `id_var` with the actual variable names/strings used in the script. `id_var` is the unique subject/record identifier determined during Stage 1 data audit (e.g., `"USUBJID"` for ADAM data).
   ```r
   stopifnot(
-    "alt_counts_df has been duplicated — use layout-level column/row structure instead of data duplication" =
-      nrow(alt_counts_df_for_build) == dplyr::n_distinct(alt_counts_df_for_build$USUBJID)
+    "data must not be duplicated — use layout-level structure instead" =
+      nrow((alt_counts_df %||% df)) == dplyr::n_distinct(((alt_counts_df %||% df))[[id_var]])
   )
   ```
-  For event-level datasets where multiple rows per subject are expected, verify that the row count matches the source: `stopifnot(nrow(df_for_build) == nrow(source_df_after_filter))`.
+  When `alt_counts_df` is `NULL` (not used), `%||%` falls through to `df`, making the check vacuously true for subject-level tables and a real guard for event-level tables where `alt_counts_df` was accidentally omitted. This assertion is unconditionally mandatory — every generated script must include it regardless of table type.
 - **If this assertion fails**, return to Section 1.3 and [col_struct_layout.md](./col_struct_layout.md) Section 2.1 or [row_struct_layout.md](./row_struct_layout.md) Section 5.1 to find the layout-level solution.
 
 ### Contract 7: Mixed Nesting Levels (Selective Drill-Down Trade-Off)
@@ -399,6 +407,17 @@ extra_args_rr <- list(
   .stats = "count_unique_fraction"
 )
 
+# Shell leaf columns: [A: Drug X, C: Combination, B: Placebo, A: Drug X vs B: Placebo, C: Combination vs B: Placebo]
+# Shell colcount format: N=xx
+
+# Combination levels detected: NO
+# Column semantic coherence:
+#   "Active Study Agent": children = [A: Drug X, C: Combination] → all belong (Type A)
+#   " ": children = [B: Placebo] → ungrouped / no semantic claim
+#   "Risk Difference (%) (95% CI)": children = [A: Drug X vs B: Placebo, C: Combination vs B: Placebo] → all belong (Type A)
+
+# Row combination levels detected: NO
+
 # 3. Combine Column Layout + Row Layout + afun/cfun
 lyt <- basic_table(top_level_section_div = " ", colcount_format = "N=xx") |>
   # Stage 2: Column Structure
@@ -406,13 +425,14 @@ lyt <- basic_table(top_level_section_div = " ", colcount_format = "N=xx") |>
     colspan_trt_map,
     diffs_label = "Risk Difference (%) (95% CI)"
   ) |>
-  # Stage 3 & 4: Root Overall AE Row
+  # afun: a_freq_j | .var: TRTEMFL | .stats: count_unique_fraction
+  #   event-level → count_unique (subject dedup)
+  #   column-conditional (riskdiff = TRUE)
   analyze(
     "TRTEMFL",
     afun = a_freq_j,
     extra_args = append(extra_args_rr, list(val = "Y", label = "Number of subjects with AE"))
   ) |>
-  # Stage 3 & 4: Nested SOC -> PT Hierarchy
   split_rows_by(
     "AEBODSYS",
     split_label = "System Organ Class",
@@ -421,11 +441,36 @@ lyt <- basic_table(top_level_section_div = " ", colcount_format = "N=xx") |>
     section_div = " ",
     nested = FALSE
   ) |>
+  # cfun: a_freq_j | .var: AEBODSYS | .stats: count_unique_fraction
+  #   event-level → count_unique (subject dedup)
+  #   column-conditional (riskdiff = TRUE)
   summarize_row_groups("AEBODSYS", cfun = a_freq_j, extra_args = extra_args_rr) |>
+  # afun: a_freq_j | .var: AEDECOD | .stats: count_unique_fraction
+  #   event-level → count_unique (subject dedup)
+  #   column-conditional (riskdiff = TRUE)
   analyze("AEDECOD", afun = a_freq_j, extra_args = extra_args_rr) |>
   append_topleft("  Preferred Term, n (%)")
 
+# Contract verification (all 6 lines mandatory; write "no action" when not applicable):
+#   C1 (alt_counts_df): event-level adae → ACTION REQUIRED: alt_counts_df = adsl
+#   C2 (ref_path):      grouped_cols_w_diffs auto-injects → no action (ref_path in extra_args for cfun/afun only)
+#   C3 (format sync):   no action
+#   C4 (split_label):   no action
+#   C5 (topleft):       1 topleft split + append_topleft → ACTION REQUIRED
+#   C7 (mixed nesting): no action
+alt_counts_df <- adsl
+stopifnot(
+  "data must not be duplicated — use layout-level structure instead" =
+    nrow((alt_counts_df %||% adae)) == dplyr::n_distinct(((alt_counts_df %||% adae))[["USUBJID"]])
+)
 tbl <- build_table(lyt, adae, alt_counts_df = adsl)
+
+# Post-build decisions:
+#   Pruning required by spec: NO
+#   Sorting required by spec: YES — sort SOC and PT by decreasing incidence
+tbl <- tbl |>
+  sort_at_path("AEBODSYS", jj_complex_scorefun(), decreasing = TRUE) |>
+  sort_at_path(c("AEBODSYS", "*", "AEDECOD"), jj_complex_scorefun(), decreasing = TRUE)
 ```
 
 ---
@@ -464,6 +509,16 @@ Asian
 library(rtables)
 library(junco)
 
+# Shell leaf columns: [A: Drug X, B: Placebo] (nested under STRATA1 levels A, B)
+# Shell colcount format: (N=xx)
+
+# Combination levels detected: NO
+# Column semantic coherence:
+#   "A": children = [A: Drug X, B: Placebo] → all belong (Type A)
+#   "B": children = [A: Drug X, B: Placebo] → all belong (Type A)
+
+# Row combination levels detected: NO
+
 lyt <- basic_table() |>
   # Stage 2: Column Structure
   split_cols_by("STRATA1", split_fun = keep_split_levels(only = c("A", "B"))) |>
@@ -472,7 +527,9 @@ lyt <- basic_table() |>
     split_fun = keep_split_levels(only = c("A: Drug X", "B: Placebo")),
     show_colcounts = TRUE
   ) |>
-  # Stage 3 & 4: Section 1 (Root All-Patients Analysis)
+  # afun: a_freq_j | .var: BMEASIFL | .stats: count_unique_fraction
+  #   one-row-per-subject → row count OK
+  #   none
   analyze(
     "BMEASIFL",
     afun = a_freq_j,
@@ -480,21 +537,42 @@ lyt <- basic_table() |>
     var_labels = "All Patients",
     show_labels = "visible"
   ) |>
-  # Stage 3 & 4: Section 2 (RACE -> SEX -> BMEASIFL)
   split_rows_by("RACE", label_pos = "topleft") |>
   split_rows_by(
     "SEX",
     split_fun = keep_split_levels(only = c("Male", "Female")),
     label_pos = "topleft"
   ) |>
+  # cfun: default (format = "xx") | .var: SEX
+  #   one-row-per-subject → row count OK
+  #   none
   summarize_row_groups(format = "xx") |>
+  # afun: a_freq_j | .var: BMEASIFL | .stats: count_unique_fraction
+  #   one-row-per-subject → row count OK
+  #   none
   analyze(
     "BMEASIFL",
     afun = a_freq_j,
     extra_args = list(.stats = "count_unique_fraction", denom = "N_col")
   )
 
+# Contract verification (all 6 lines mandatory; write "no action" when not applicable):
+#   C1 (alt_counts_df): subject-level adsl → no action
+#   C2 (ref_path):      no action
+#   C3 (format sync):   no action
+#   C4 (split_label):   no action
+#   C5 (topleft):       2 topleft splits → ACTION REQUIRED
+#   C7 (mixed nesting): no action
+alt_counts_df <- NULL
+stopifnot(
+  "data must not be duplicated — use layout-level structure instead" =
+    nrow((alt_counts_df %||% adsl)) == dplyr::n_distinct(((alt_counts_df %||% adsl))[["USUBJID"]])
+)
 tbl <- build_table(lyt, adsl)
+
+# Post-build decisions:
+#   Pruning required by spec: NO
+#   Sorting required by spec: NO
 ```
 
 ---
@@ -638,7 +716,7 @@ Before delivering any `rtables` + `junco` table implementation, verify all 11 it
 5. **Dataset Synchronization (`df` vs. `alt_counts_df`)**:
    - Is the subject-count dataset passed as `alt_counts_df` to `build_table()` for all event/repeated-measures tables?
    - Do all column-split variables and `denom_by` variables exist with identical factor levels on both `df` and `alt_counts_df`?
-   - **No Data Duplication (Contract 6)**: Does `nrow(alt_counts_df_for_build) == n_distinct(alt_counts_df_for_build$USUBJID)`? Does `nrow(df_for_build)` match the source dataset row count after filtering and joining? If either check fails, the data preparation contains prohibited row duplication — return to Section 1.3 and [col_struct_layout.md](./col_struct_layout.md) Section 2.1 or [row_struct_layout.md](./row_struct_layout.md) Section 5.1.
+   - **No Data Duplication (Contract 6)**: Does the script contain `stopifnot("data must not be duplicated ..." = nrow((alt_counts_df %||% df)) == dplyr::n_distinct(((alt_counts_df %||% df))[[id_var]]))` immediately before `build_table()`? When `alt_counts_df` is not used, is it set to `NULL` so the `%||%` falls through to `df`? If the assertion fails, the data preparation contains prohibited row duplication — return to Section 1.3 and [col_struct_layout.md](./col_struct_layout.md) Section 2.1 or [row_struct_layout.md](./row_struct_layout.md) Section 5.1.
 6. **Reference Path (`ref_path`) Consistency**:
    - IF `grouped_cols_w_diffs()` is used, `ref_path` must NOT appear in `extra_args`. IF manual `split_cols_by()` comparison branches, does `ref_path` match the exact `c(split_var, split_val, ...)` path to the control column?
 7. **Precision & Formatting (`formats_d`)**:
@@ -646,7 +724,7 @@ Before delivering any `rtables` + `junco` table implementation, verify all 11 it
 8. **Top-Left & Section Dividers**:
    - Are `label_pos = "topleft"`, `append_topleft()`, `section_div`, and `top_level_section_div` aligned with the shell's visual layout?
 9. **Structured Decision Provenance**:
-   - **Contract Verification Block**: Does the script contain a `# Contract verification:` comment block immediately before `build_table()` with ACTION REQUIRED / NO ACTION REQUIRED for each of the 6 decision contracts (C1–C5, C7)?
+   - **Contract Verification Block**: Does the script contain a `# Contract verification:` comment block immediately before `build_table()` with all 6 lines (C1–C5, C7), each showing ACTION REQUIRED or "no action"?
    - **Per-Call Decision Comments**: Does each `summarize_row_groups()` and `analyze()` call have a structured `# afun:` / `# cfun:` comment recording function selection, granularity verification, and conditionality assessment?
    - **Post-Build Decision Block**: Does the script contain a `# Post-build decisions:` comment block immediately before the post-build pipeline that explicitly records whether pruning and sorting are required? This block is mandatory even when neither operation is needed.
 10. **Post-Build Introspection, Sorting & Pruning ([`introspection_sort_prune.md`](./introspection_sort_prune.md))**:

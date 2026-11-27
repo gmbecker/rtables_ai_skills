@@ -157,4 +157,4 @@ Root
 
 Then separately state the nesting levels with their variable interpretation (e.g., "Level 1: Treatment grouping; Level 2: Treatment arm").
 
-> **Note**: This extraction procedure aligns with the Mandatory Semantic Coherence Validation Gate in [col_struct_layout.md](./col_struct_layout.md) Section 2.3. The semantic test described here (Concept 1) is the same gate applied during column structure implementation.
+> **Note**: This extraction procedure aligns with the Mandatory Semantic Coherence Validation Gate in [col_struct_layout.md](./col_struct_layout.md) Section 2.3–2.4 and [`facet_structure_coherence.md`](./facet_structure_coherence.md). The semantic test described here (Concept 1) is the same gate applied during column structure implementation.

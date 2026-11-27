@@ -168,19 +168,19 @@ basic_table() |>
 
 ### Step 4: Combination Level Detection Gate
 
-After mapping the row hierarchy (Steps 0–3), **scan for any row group that represents a virtual combination or overall level** — i.e., a row facet whose population is defined by pooling two or more real factor levels rather than by a single mutually-exclusive factor level in the data. Detect any of the following:
+After mapping the row hierarchy (Steps 0–3), **scan for any row group that represents a virtual combination or overall level** — i.e., a row facet whose population is defined by pooling two or more real factor levels rather than by a single mutually-exclusive factor level in the data. Full definitions, the Type A/B/C classification framework, and the complete validation procedure are in [`facet_structure_coherence.md`](./facet_structure_coherence.md). The row-specific detection signals are:
 
 | Signal in the Inferred Row Tree | Example |
 |---|---|
 | A group header labeled `"Any ..."`, `"All ..."`, or similar aggregation language that names a union of sibling row facets | `"Any Category"` above individual category levels |
 | A `"Total"` or `"All"` row group that is a sibling of individual factor levels **within** a `split_rows_by` (not a root-level unfaceted `analyze()`) | `"All Levels"` alongside `"Level 1"`…`"Level 5"` under each parent group |
-| A row group whose label does not correspond to any single level of the split variable, but instead describes a **condition** that selects subjects across multiple levels | `"≥ Level 3"` (threshold), `"High Risk"` (named subset), `"Non-Domestic"` (complement), `"Weekend"` (Saturday \| Sunday), `"STEM"` (Science + Technology + Engineering + Math) |
+| A row group whose label does not correspond to any single level of the split variable, but instead describes a **condition** that selects subjects across multiple levels | `"≥ Level 3"` (threshold), `"High Risk"` (named subset), `"Non-Domestic"` (complement) |
 | A top-k + pooled `"Other"` pattern where remaining levels are collapsed into a single row group | `"Other Categories"` pooling all groups outside the top 3 |
 
-**A root-level unfaceted summary row** (e.g., a single `analyze()` call that counts records matching a filter condition) does **not** trigger this gate — it is a standard single-variable analysis, not a combination level.
+**A root-level unfaceted summary row** (e.g., a single `analyze()` call) does **not** trigger this gate.
 
 > [!IMPORTANT]
-> **IF any combination level is detected, THEN immediately read [`combo_levels.md`](./combo_levels.md) into context before continuing with row structure implementation.** That skill contains an entry-point dispatch table (Section 0) keyed to detection signals, the decision tree for choosing between `add_overall_level` / `add_combo_levels` / `add_combo_facet` / `add_overall_facet` / `make_combo_splitfun`, the `combodf` schema, the critical `trim_levels_to_map` composition caveat, the `split_rows_by_multivar` prohibition, parent-conditional combo levels via `.spl_context` (Section 7), top-k + pooled "Other" facets (Section 8), and composition patterns with `restrict_facets` and `cond_rm_facets`. Do not attempt to implement combination row facets from the brief references in this skill’s split function table (Section 5.1) alone.
+> **IF any combination level is detected, THEN immediately read [`combo_levels.md`](./combo_levels.md) into context before continuing with row structure implementation.** Do not attempt to implement combination row facets from the brief references in this skill’s split function table (Section 5.1) alone.
 
 Record the detection result as a structured comment in the generated script immediately before the row layout code:
 
@@ -189,7 +189,6 @@ Record the detection result as a structured comment in the generated script imme
 #   or
 # Row combination levels detected: NO
 ```
-
 ---
 
 ## 3. Controlling Row Nesting, Multi-Section Layouts, and `at_sibling` Anchoring

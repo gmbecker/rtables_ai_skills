@@ -62,7 +62,8 @@ Use this lookup table to map a target visual header structure to the recommended
 | **Measure-First vs. Arm-First** (`Param 1 [Arm A \| Arm B]` vs `Arm A [Param 1 \| Param 2]`) | Order of `split_cols_by_multivar` vs `split_cols_by` | — |
 | **Longitudinal Visits with Conditional Subcolumns** (`Baseline [Obs] \| Week 1 [Obs \| CFB]`) | `split_cols_by("AVISIT") \|> split_cols_by_multivar(c("AVAL", "CHG"), split_fun = make_split_fun(post = list(drop_cfb_at_baseline)))` | — |
 | **Asymmetric / Ragged Split Trees** (Control unstratified; Active stratified by ADA + Subtotal) | Context-aware `.spl_context` in `make_split_fun(post = ...)` | — |
-| **Parallel Non-Nested "Banner Table"** (`Total \| Sex [M \| F] \| Age [<35 \| >=35] \| Region`) | Repeat `add_overall_col("Header") \|> split_cols_by(...)` for each banner section | — |
+| **Parallel Non-Nested Banner Table WITH spanning labels** (`Total \| Sex [M \| F] \| Age [<35 \| >=35]`) | Repeat `add_overall_col("Header") \|> split_cols_by(...)` for each banner section that has a spanning label; use `add_overall_col("Total")` for the overall column | — |
+| **Parallel Non-Nested Banner Table WITHOUT spanning labels** (`Male \| Female \| White \| Black \| Asian` — flat, no text above groups) | Repeat `split_cols_by(..., nested = FALSE)` for each variable; do NOT use `add_overall_col()` | — |
 | **Variable-Depth Sibling Branches** (Depth-1 `All Patients` next to Depth-2 `Arm -> Sex`) | `add_overall_col("All") \|> split_cols_by("ARM", nested = FALSE) \|> split_cols_by("SEX")` | — |
 | **Pooled / Combined Cohorts** (`Low \| High \| Pooled Active`) | `add_combo_levels(combodf)` or `add_combo_facet` | — |
 | **Per-Parent Data-Driven Quantiles** (Cutpoints recomputed within each Arm) | `make_split_fun(core_split = per_facet_qrt_core("AGE"))` | — |
@@ -243,7 +244,7 @@ basic_table() |>
 
 ### 2.3 Combination Level Detection Gate
 
-After inferring the column tree (whether via the Decision Matrix in 2.1 or Semantic Decoding in 2.2), **scan for any column that represents a virtual combination or overall level before proceeding to coherence validation**. A virtual combination level is a column whose population is defined by pooling two or more real factor levels rather than by a single mutually-exclusive factor level in the data. Detect any of the following:
+After inferring the column tree (whether via the Decision Matrix in 2.1 or Semantic Decoding in 2.2), **scan for any column that represents a virtual combination or overall level before proceeding to coherence validation**. Full definitions, diagnostic examples, and the complete validation procedure are in [`facet_structure_coherence.md`](./facet_structure_coherence.md). The column-specific detection signals are:
 
 | # | Signal in the Inferred Column Tree | Example |
 |---|---|---|
@@ -252,19 +253,14 @@ After inferring the column tree (whether via the Decision Matrix in 2.1 or Seman
 | 3 | A child whose label does not correspond to any single level of the split variable, but instead describes a **condition** that selects subjects across multiple levels | `"≥ Level 3"` (threshold), `"High Risk"` (named subset), `"Non-Domestic"` (complement), `"Weekend"` (Saturday \| Sunday), `"STEM"` (Science + Technology + Engineering + Math) |
 | 4 | `combo_map_df` mentioned in the shell specification or programming notes | |
 
-**A root-level `"Total"` column that pools the entire column space** (implemented via `add_overall_col("Total")`) does **not** trigger this gate — `add_overall_col` is a single layout call with no configuration complexity.
+**A root-level `"Total"` column** (implemented via `add_overall_col("Total")`) does **not** trigger this gate.
 
 > [!IMPORTANT]
-> **IF any non-`add_overall_col` combination level is detected, THEN immediately read [`combo_levels.md`](./combo_levels.md) into context before continuing with column structure implementation.** That skill contains an entry-point dispatch table (Section 0) keyed to these signal numbers, the `combodf` schema, the decision tree for choosing between `add_overall_level` / `add_combo_levels` / `add_combo_facet` / `add_overall_facet` / `make_combo_splitfun`, the critical `trim_levels_to_map` composition caveat, the `cond_rm_facets` asymmetric-combo pattern, `some_v_all_col_struct` for overlapping-subset columns (Section 6), `combo_map_df` integration with `grouped_cols_w_diffs` / `grouped_cols_w_subgrps`, and the **spanning-scope validation rule** (combo levels that cross spanning boundaries silently produce wrong counts). Do not attempt to implement combination columns from the brief references in this skill alone.
+> **IF any non-`add_overall_col` combination level is detected, THEN immediately read [`combo_levels.md`](./combo_levels.md) into context before continuing with column structure implementation.** Do not attempt to implement combination columns from the brief references in this skill alone.
 
-**Forward-pass to coherence validation (Section 2.4):** Record which signals fired and carry the result forward — it provides a strong prior for the sibling-type classification in the coherence gate:
-- **Signal 3** (condition-based label) → strong prior for **Type C** (overlapping subsets)
-- **Signals 1 or 2** (aggregation keyword or within-split Total) → strong prior for **Type A with a virtual combo level**
-- **Signal 4** (`combo_map_df`) → could indicate either Type A or Type C; defer to coherence validation
+**Forward-pass priors** for coherence validation (Section 2.4): Signal 3 → strong prior for **Type C**; Signals 1 or 2 → strong prior for **Type A with a virtual combo level**; Signal 4 → defer to coherence validation. These are priors, not determinations.
 
-These are priors, not determinations — the coherence validation (Section 2.4) makes the final sibling-type classification.
-
-Record the detection result as a structured comment in the generated script immediately before the column layout code. Scope each signal to the sibling group where it was detected:
+Record the detection result as a structured comment in the generated script immediately before the column layout code:
 
 ```r
 # Combination levels detected: YES (→ combo_levels.md loaded)
@@ -280,49 +276,22 @@ After combination level detection (Section 2.3), **validate the inferred column 
 
 > *"Does every child of this node semantically belong to the concept named by the parent label?"*
 
-If any child fails this test, the tree is wrong. The most common failure mode is assigning a column to a visible spanning label it does not semantically belong to, when it should instead be under a **blank spanning label** (`" "`) that is a sibling of the visible span.
+If any child fails this test, the tree is wrong. The most common failure mode is assigning a column to a visible spanning label it does not semantically belong to, when it should instead be under a **blank spanning label** (`" "`) that is a sibling of the visible span. See [`facet_structure_coherence.md`](./facet_structure_coherence.md) Section 3 for the full diagnostic examples table, correction procedure, and prior-reconciliation rules.
 
-**Concrete diagnostic examples:**
-
-*Failures (child does NOT belong under parent):*
-
-| Inferred Parent | Child That Fails Semantic Test | Why It Fails | Correct Structure |
-| :--- | :--- | :--- | :--- |
-| `"Active Treatment"` | `"Placebo"` | Placebo is not an active treatment | `"Placebo"` belongs under a blank span `" "`, sibling of `"Active Treatment"` |
-| `"Baseline"` | `"N"` | A count column is not a baseline grade/category | `"N"` belongs under a blank span `" "`, sibling of `"Baseline"` |
-| `"Risk Difference (%) (95% CI)"` | `"A: Drug X"` (as a treatment-count column) | A treatment arm's count column is not a risk difference | Treatment columns belong under the treatment spanning structure, not the difference branch |
-| `"Male"` | `"Mean (SD)"` alongside `"Drug A"`, `"Drug B"` | A statistic label is not a treatment arm level | Likely a nesting error — `"Mean (SD)"` may belong at a different tree depth |
-
-*Passes (children DO belong under parent — including multi-variable siblings):*
-
-| Inferred Parent | Children | Why They Pass | Sibling Type (Section 2.2 Rule 3) |
-| :--- | :--- | :--- | :--- |
-| `"A: Drug X"` | `"Level"`, `"Change From Baseline"` | Both are measurements/analyses *of* Drug X subjects | Type B — multiple variables (`split_cols_by_multivar`) |
-| `"A: Drug X"` | `"n/N (%)"`, `"Mean (95% CI)"`, `"Mean CFB (95% CI)"` | All are summary statistics for the same arm | Type B — multiple variables (`split_cols_by_multivar`) |
-| `"Active Treatment"` | `"Drug X"`, `"Drug Y"`, `"All Active"` | All are active treatment cohorts | Type A — levels of a categorical variable |
-| `"Baseline"` | `"Grade 1"`, `"Grade 2"`, `"Grade 3"`, `"Total"` | All are baseline grade categories (Total is an overall level) | Type A — levels of a categorical variable |
-| `"Xanomeline High Dose"` | `"All Grades"`, `"High Toxicity"` | Both are AE severity scopes *for* that arm (total vs. subset) | Type C — overlapping subsets (`some_v_all_col_struct`) |
-
-**Use the combination level detection prior (Section 2.3)** when classifying sibling types. If Signal 3 fired for a sibling group, that is strong evidence for Type C. If Signals 1 or 2 fired, that is strong evidence for Type A with a virtual combo level. Apply the Type A/B/C definitions (Section 2.2 Rule 3) to make the final determination.
-
-**Resolving Signal 4 (`combo_map_df`):** When Signal 4 fired, inspect the `levelcombo` entries in the `combo_map_df`. If every combo level pools mutually-exclusive factor levels of the same variable (e.g., pooling treatment arms into `"All Active"`), classify as **Type A**. If any combo level pools levels that create an overlapping subset — where a subject can appear in both the combo and a non-combo sibling (e.g., `"All Grades"` alongside `"High Toxicity"`) — classify as **Type C**.
+**Use the combination level detection prior (Section 2.3)** when classifying sibling types. Apply the Type A/B/C definitions (Section 2.2 Rule 3) to make the final determination.
 
 **When the test fails**, do not attempt to force the child under the visible span. Instead:
 1. Remove the misassigned child from the visible span's children.
 2. Determine whether the child belongs under a **blank spanning label** at the same depth (most common — see Section 2.2 Rule 1 Case B) or in a **separate non-nested sibling branch** (see Section 2.2 Rule 2).
-3. Re-check the corrected tree: all sibling groups should now be semantically coherent (all treatment arms together, all statistics together, all comparison labels together, etc.).
+3. Re-check the corrected tree: all sibling groups should now be semantically coherent.
 
-This validation is especially critical for shells extracted from PDFs or raw text, where visual alignment is ambiguous and the semantic test is more reliable than positional reasoning.
-
-**Mandatory Semantic Coherence Comment**: Append the coherence validation to the combination level comment recorded in Section 2.3. Include one line per spanning header at every depth, using indentation to mirror the nesting hierarchy. Leaf columns (no children of their own) need no line. When §2.3 recorded a prior for a sibling group, explicitly reconcile it on that group's coherence line:
+**Mandatory Semantic Coherence Comment**: Record the coherence validation in the generated script, appended to the combination level comment from Section 2.3. Use the structured format defined in [`facet_structure_coherence.md`](./facet_structure_coherence.md) Section 4:
 
 ```r
 # Combination levels detected: ...
 # Column semantic coherence:
 #   <span_L1_a>: children = [<child1>, <child2>, ...] → all belong (Type <A|B|C>) | prior: Signal N → Type X ✓ CONSISTENT
 #     <span_L2_a>: children = [<leaf1>, <leaf2>] → all belong (Type <A|B|C>)
-#     <span_L2_b>: children = [<leaf3>, <leaf4>] → overlapping scopes (Type C) | prior: Signal 3 → Type C ✓ CONSISTENT
-#   <span_L1_b>: children = [<leaf5>, <leaf6>] → all belong (Type <A|B|C>)
 #   " ": children = [<leaf7>] → ungrouped / no semantic claim
 ```
 
@@ -404,6 +373,10 @@ split_cols_by_multivar(
 ### 3.5 `add_overall_col()` (Top-Level Column & Parallel Banner Idiom)
 - **Single trailing/leading Total column**: `basic_table() |> split_cols_by("ARM") |> add_overall_col("All Patients")`
 - **Spanning Header for Parallel Non-Nested Subtrees (The Banner Pattern)**: Calling `split_cols_by(...)` immediately after `add_overall_col("Banner Label")` nests inside that overall column, making `"Banner Label"` a spanning banner header.
+- **Parallel Banner Section with NO spanning label**: Use `split_cols_by(..., nested = FALSE)` alone — do NOT use `add_overall_col()`. `add_overall_col("Label")` always produces a literal leaf data column containing all subjects; it does not create a label-only spanning header. When the shell shows a flat group of columns from a second variable with no text above them, `nested = FALSE` on `split_cols_by` is both necessary and sufficient.
+
+> [!CAUTION]
+> **`add_overall_col("Label")` always produces a data column, never a label-only spanning header.** Using it before `split_cols_by(..., nested = FALSE)` when no spanning label is present in the shell will insert an unwanted overall-population data column between the two banner sections.
 
 ---
 
