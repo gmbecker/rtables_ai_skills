@@ -199,22 +199,22 @@ lyt <- basic_table(
   # [Optional Top-Left Leaf Label]
   append_topleft("...")
 
-tbl <- build_table(lyt, df = anl_df, alt_counts_df = adsl)
-```
-
-Before executing `build_table()`, verify all **Seven Cross-Dimension Integration Contracts** in Section 3 below.
-
-**Mandatory Contract Verification Comment Block**: Include a structured comment block immediately before `build_table()` that records the applicability of each contract. Format:
-
-```r
 # Contract verification (all 6 lines mandatory; write "no action" when not applicable):
 #   C1 (alt_counts_df): <condition> → ACTION REQUIRED: alt_counts_df = <dataset> | no action
-#   C2 (ref_path):      <condition> → ACTION REQUIRED: <mechanism> | no action
-#   C3 (format sync):   <condition> → ACTION REQUIRED: <mechanism> | no action
-#   C4 (split_label):   <condition> → ACTION REQUIRED: remove | no action
-#   C5 (topleft):       <condition> → ACTION REQUIRED: <N> topleft splits + append_topleft | no action
-#   C7 (mixed nesting): <condition> → ACTION REQUIRED: <mechanism> | no action
+#   C2 (ref_path):      <condition> → ...
+#   C3 (format sync):   <condition> → ...
+#   C4 (split_label):   <condition> → ...
+#   C5 (topleft):       <condition> → ...
+#   C7 (mixed nesting): <condition> → ...
+alt_counts_df <- <dataset>  # df itself when no separate subject-count dataset is needed
+stopifnot(
+  "data must not be duplicated — use layout-level structure instead" =
+    nrow(alt_counts_df) == dplyr::n_distinct(alt_counts_df[["<id_var>"]])
+)
+tbl <- build_table(lyt, df, alt_counts_df = alt_counts_df)
 ```
+
+Before executing `build_table()`, verify all **Seven Cross-Dimension Integration Contracts** in Section 3 below. The pre-`build_table()` block shown above is mandatory in every generated script — all 8 lines. The `alt_counts_df` assignment is the authoritative resolution of C1 and the single source of truth consumed by both the `stopifnot()` guard and `build_table()`: assign the separate subject-count dataset (e.g., `adsl`) for event-level or repeated-measures tables, or assign `df` itself for subject-level tables where no separate subject-count dataset is needed. Never pass the dataset literal directly to `build_table()` — always use the named variable `alt_counts_df`. Substitute `<dataset>`, `df`, and `<id_var>` with the actual names determined in Stage 1.
 
 **Per-Call Decision Comment**: For each `summarize_row_groups()` and `analyze()` call, include a structured comment immediately above the call:
 
@@ -319,14 +319,14 @@ When columns represent multiple variables or statistics rather than pure subpopu
 
 ### Contract 6: No Data Duplication (Row-Count Preservation Invariant)
 - The datasets passed to `build_table(lyt, df, alt_counts_df = ...)` must have the **same number of rows** as the source datasets after filtering and joining.
-- **Mandatory verification assertion**: Before calling `build_table()`, always include the following single-expression check. Substitute `alt_counts_df`, `df`, and `id_var` with the actual variable names/strings used in the script. `id_var` is the unique subject/record identifier determined during Stage 1 data audit (e.g., `"USUBJID"` for ADAM data).
+- **Mandatory verification assertion**: Before calling `build_table()`, the pre-`build_table()` block (Stage 5) includes the following check. `alt_counts_df` is always a real dataset — either the separate subject-count dataset (event-level tables) or `df` itself (subject-level tables).
   ```r
   stopifnot(
     "data must not be duplicated — use layout-level structure instead" =
-      nrow((alt_counts_df %||% df)) == dplyr::n_distinct(((alt_counts_df %||% df))[[id_var]])
+      nrow(alt_counts_df) == dplyr::n_distinct(alt_counts_df[[id_var]])
   )
   ```
-  When `alt_counts_df` is `NULL` (not used), `%||%` falls through to `df`, making the check vacuously true for subject-level tables and a real guard for event-level tables where `alt_counts_df` was accidentally omitted. This assertion is unconditionally mandatory — every generated script must include it regardless of table type.
+  This assertion is unconditionally mandatory — every generated script must include it regardless of table type.
 - **If this assertion fails**, return to Section 1.3 and [col_struct_layout.md](./col_struct_layout.md) Section 2.1 or [row_struct_layout.md](./row_struct_layout.md) Section 5.1 to find the layout-level solution.
 
 ### Contract 7: Mixed Nesting Levels (Selective Drill-Down Trade-Off)
@@ -452,7 +452,7 @@ lyt <- basic_table(top_level_section_div = " ", colcount_format = "N=xx") |>
   append_topleft("  Preferred Term, n (%)")
 
 # Contract verification (all 6 lines mandatory; write "no action" when not applicable):
-#   C1 (alt_counts_df): event-level adae → ACTION REQUIRED: alt_counts_df = adsl
+#   C1 (alt_counts_df): event-level adae → alt_counts_df = adsl
 #   C2 (ref_path):      grouped_cols_w_diffs auto-injects → no action (ref_path in extra_args for cfun/afun only)
 #   C3 (format sync):   no action
 #   C4 (split_label):   no action
@@ -461,9 +461,9 @@ lyt <- basic_table(top_level_section_div = " ", colcount_format = "N=xx") |>
 alt_counts_df <- adsl
 stopifnot(
   "data must not be duplicated — use layout-level structure instead" =
-    nrow((alt_counts_df %||% adae)) == dplyr::n_distinct(((alt_counts_df %||% adae))[["USUBJID"]])
+    nrow(alt_counts_df) == dplyr::n_distinct(alt_counts_df[["USUBJID"]])
 )
-tbl <- build_table(lyt, adae, alt_counts_df = adsl)
+tbl <- build_table(lyt, adae, alt_counts_df = alt_counts_df)
 
 # Post-build decisions:
 #   Pruning required by spec: NO
@@ -557,18 +557,18 @@ lyt <- basic_table() |>
   )
 
 # Contract verification (all 6 lines mandatory; write "no action" when not applicable):
-#   C1 (alt_counts_df): subject-level adsl → no action
+#   C1 (alt_counts_df): subject-level adsl → alt_counts_df = adsl
 #   C2 (ref_path):      no action
 #   C3 (format sync):   no action
 #   C4 (split_label):   no action
 #   C5 (topleft):       2 topleft splits → ACTION REQUIRED
 #   C7 (mixed nesting): no action
-alt_counts_df <- NULL
+alt_counts_df <- adsl
 stopifnot(
   "data must not be duplicated — use layout-level structure instead" =
-    nrow((alt_counts_df %||% adsl)) == dplyr::n_distinct(((alt_counts_df %||% adsl))[["USUBJID"]])
+    nrow(alt_counts_df) == dplyr::n_distinct(alt_counts_df[["USUBJID"]])
 )
-tbl <- build_table(lyt, adsl)
+tbl <- build_table(lyt, adsl, alt_counts_df = alt_counts_df)
 
 # Post-build decisions:
 #   Pruning required by spec: NO
@@ -716,7 +716,7 @@ Before delivering any `rtables` + `junco` table implementation, verify all 11 it
 5. **Dataset Synchronization (`df` vs. `alt_counts_df`)**:
    - Is the subject-count dataset passed as `alt_counts_df` to `build_table()` for all event/repeated-measures tables?
    - Do all column-split variables and `denom_by` variables exist with identical factor levels on both `df` and `alt_counts_df`?
-   - **No Data Duplication (Contract 6)**: Does the script contain `stopifnot("data must not be duplicated ..." = nrow((alt_counts_df %||% df)) == dplyr::n_distinct(((alt_counts_df %||% df))[[id_var]]))` immediately before `build_table()`? When `alt_counts_df` is not used, is it set to `NULL` so the `%||%` falls through to `df`? If the assertion fails, the data preparation contains prohibited row duplication — return to Section 1.3 and [col_struct_layout.md](./col_struct_layout.md) Section 2.1 or [row_struct_layout.md](./row_struct_layout.md) Section 5.1.
+   - **No Data Duplication (Contract 6)**: Does the script contain `stopifnot("data must not be duplicated ..." = nrow(alt_counts_df) == dplyr::n_distinct(alt_counts_df[[id_var]]))` immediately before `build_table()`? Is `alt_counts_df` assigned to the separate subject-count dataset for event-level tables, or to `df` itself for subject-level tables? If the assertion fails, the data preparation contains prohibited row duplication — return to Section 1.3 and [col_struct_layout.md](./col_struct_layout.md) Section 2.1 or [row_struct_layout.md](./row_struct_layout.md) Section 5.1.
 6. **Reference Path (`ref_path`) Consistency**:
    - IF `grouped_cols_w_diffs()` is used, `ref_path` must NOT appear in `extra_args`. IF manual `split_cols_by()` comparison branches, does `ref_path` match the exact `c(split_var, split_val, ...)` path to the control column?
 7. **Precision & Formatting (`formats_d`)**:

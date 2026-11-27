@@ -1347,3 +1347,73 @@ Programming Notes:
 2. No Total column. No spanning labels. Six leaf columns across two orthogonal variables (DEPT and TENURE_BAND).
 3. DEPT and TENURE_BAND are two separate variables — do NOT create a synthetic combined variable or duplicate rows.
 4. Column counts (N=xx) shown at leaf level.
+
+---
+
+## Shell T43: Demographics Summary for Safety Population (Filtered ADSL)
+
+```
+TSFDM-SAFPOP: Demographics and Baseline Characteristics; Safety Analysis Set
+
+————————————————————————————————————————————————————————————————————————
+                               A: Drug X    B: Placebo    C: Combination
+                                 N=XXX          N=XXX            N=XXX
+————————————————————————————————————————————————————————————————————————
+Age (years)
+  N                               xx            xx              xx
+  Mean (SD)                   xx.x (xx.x)   xx.x (xx.x)    xx.x (xx.x)
+  Median                         xx.x          xx.x            xx.x
+  Min, Max                    xx.x, xx.x    xx.x, xx.x      xx.x, xx.x
+Sex, n (%)
+  Female                      xx (xx.x%)    xx (xx.x%)      xx (xx.x%)
+  Male                        xx (xx.x%)    xx (xx.x%)      xx (xx.x%)
+Race, n (%)
+  Asian                       xx (xx.x%)    xx (xx.x%)      xx (xx.x%)
+  Black or African American   xx (xx.x%)    xx (xx.x%)      xx (xx.x%)
+  White                       xx (xx.x%)    xx (xx.x%)      xx (xx.x%)
+  Other                       xx (xx.x%)    xx (xx.x%)      xx (xx.x%)
+————————————————————————————————————————————————————————————————————————
+
+Note: Percentages are based on the number of subjects in the Safety Analysis Set.
+Safety Analysis Set defined as subjects who received at least one dose (SAFFL == "Y").
+```
+
+Programming Notes:
+1. Source dataset: ADSL. Only subjects in the Safety Analysis Set (those who received at least one dose of study drug) are included.
+2. Column header N=XXX counts reflect the Safety Analysis Set — i.e., the number of treated subjects in each arm. Subjects who were randomized but never treated (e.g., screen failures) must not contribute to N counts.
+3. Percentages for categorical variables are based on the Safety Analysis Set N within each treatment group. The denominator is the same population that defines the column header counts — the treated subjects in that arm.
+
+---
+
+## Shell T44: Demographics of Subjects Who Discontinued — Safety Population Denominators
+
+```
+TSFDM-DISC: Demographics and Baseline Characteristics of Discontinued Subjects; Safety Analysis Set
+
+————————————————————————————————————————————————————————————————————————
+                               A: Drug X    B: Placebo    C: Combination
+                                 N=XXX          N=XXX            N=XXX
+————————————————————————————————————————————————————————————————————————
+Age (years)
+  N                               xx            xx              xx
+  Mean (SD)                   xx.x (xx.x)   xx.x (xx.x)    xx.x (xx.x)
+  Median                         xx.x          xx.x            xx.x
+  Min, Max                    xx.x, xx.x    xx.x, xx.x      xx.x, xx.x
+Sex, n (%)
+  Female                      xx (xx.x%)    xx (xx.x%)      xx (xx.x%)
+  Male                        xx (xx.x%)    xx (xx.x%)      xx (xx.x%)
+Race, n (%)
+  Asian                       xx (xx.x%)    xx (xx.x%)      xx (xx.x%)
+  Black or African American   xx (xx.x%)    xx (xx.x%)      xx (xx.x%)
+  White                       xx (xx.x%)    xx (xx.x%)      xx (xx.x%)
+  Other                       xx (xx.x%)    xx (xx.x%)      xx (xx.x%)
+————————————————————————————————————————————————————————————————————————
+
+Note: Table includes only subjects who discontinued from the study.
+Percentages and column header N counts are based on the full Safety Analysis Set, not the number of discontinued subjects.
+```
+
+Programming Notes:
+1. Source dataset: ADSL. The analysis rows include only subjects in the Safety Analysis Set who discontinued from the study. Descriptive statistics (means, medians, counts) are computed from this subset only.
+2. Column header N=XXX counts reflect the full Safety Analysis Set (all treated subjects), not the discontinued subset. A discontinued subject is a strict subset of the safety population.
+3. Percentages for categorical variables are based on the full Safety Analysis Set N within each treatment group — i.e., the denominator for each percentage is the total number of treated subjects in that arm, not the number who discontinued in that arm.

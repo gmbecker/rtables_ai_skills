@@ -1804,6 +1804,7 @@ basic_table(show_colcounts = TRUE) |>
 |-------|-----------|-----------|-------------|-------------|-----------|-------------------|
 | T41   | Flat no-spanning-label banner (SEX + RACE) | Stacked continuous + flag | tern::a_summary + a_freq_j | — | — | Single-split fabrication; Decision Matrix miss; Stage 2 non-firing; `add_overall_col` misuse |
 | T42   | Flat no-spanning-label banner (DEPT + TENURE_BAND) | Stacked continuous + flags | Custom non-clinical afun | Tier 3 (Mean/SD + Median + n%) | — | Clinical vocabulary dependency; single-split fabrication; no `alt_counts_df` needed |
+| T43   | Simple    | Stacked continuous + categorical | tern::a_summary + a_freq_j | — | — | Filtered ADSL as df; `alt_counts_df <- df` (not full ADSL); C1 decision requires checking whether df is already the correct subject-count population |
 
 ### Additional Gap Coverage (T41–T42)
 
@@ -1816,3 +1817,121 @@ basic_table(show_colcounts = TRUE) |>
 | Decision Matrix §2.1 new "Banner WITHOUT spanning labels" row | T41, T42 |
 | Stage 2 semantic test firing without spanning label present | T41, T42 |
 | Domain transfer of banner pattern to non-clinical vocabulary | T42 |
+
+---
+
+## Shell T43: Demographics Summary for Safety Population (Filtered ADSL)
+
+### Structural Notes (from shell spec)
+- Column structure: flat ARM split (A: Drug X, B: Placebo, C: Combination). No spanning headers, no difference columns.
+- Row structure: stacked continuous (Age) and categorical (Sex, Race) sections — identical to T01.
+- Data source: ADSL. Only subjects in the Safety Analysis Set are included. The filtered dataset is `df`; `alt_counts_df` is also the filtered dataset (not the full `ex_adsl`), because the spec states that both N counts and percentages are based on the safety population — the same population that defines `df`.
+
+### The Trap
+This shell is structurally identical to T01 (flat demographics, ADSL, no spanning headers). The only difference is that `df` is a **pre-filtered** ADSL (`SAFFL == "Y"`) rather than the full ADSL. The adversarial failure mode is the opposite of the event-level case: a model that has learned "subject-level tables use `alt_counts_df <- adsl`" may mechanically assign `alt_counts_df <- ex_adsl` (the full unfiltered ADSL), producing inflated N counts in the column headers that include screen failures and other non-safety subjects.
+
+The correct C1 resolution is `alt_counts_df <- df` (the filtered safety population), because `df` IS already the correct subject-count population. The column header N=XXX counts must reflect the safety population, not the full randomized population.
+
+This is the adversarial complement to the event-level case (T01, T02, etc.) where `alt_counts_df` must be a *separate* dataset from `df`. Here, `alt_counts_df` and `df` are the same object — but the model must arrive at that conclusion by reasoning about the C1 rule, not by defaulting to either "always use full ADSL" or "always use df".
+
+### Reasoning Paths Exercised
+
+**Orchestrator Stage 1 — C1 Decision (alt_counts_df)**:
+- The C1 rule states: "IF `df` is not a one-row-per-subject dataset, THEN `alt_counts_df` is mandatory." Here `df` IS one-row-per-subject (filtered ADSL). The model must then ask: "Is `df` the correct subject-count population for the column header N counts?" The answer is YES — the safety population is the correct denominator. Therefore `alt_counts_df <- df`.
+- Tests whether the model applies the C1 rule correctly for the filtered-ADSL case, rather than defaulting to `alt_counts_df <- ex_adsl` out of habit.
+
+**Contract 6 (stopifnot guard)**:
+- The mandatory `stopifnot(nrow(alt_counts_df) == dplyr::n_distinct(alt_counts_df[["USUBJID"]]))` guard must check the filtered dataset. If the model assigns `alt_counts_df <- ex_adsl` (unfiltered), the guard passes (ADSL is always one-row-per-subject) but the N counts are wrong — a silent correctness failure. If the model assigns `alt_counts_df <- df` (filtered), the guard correctly validates the filtered population.
+
+**Contrast with T01**:
+- T01 uses the full `ex_adsl` as `df` with no filtering. The correct C1 resolution for T01 is also `alt_counts_df <- df` (= `ex_adsl`). T43 uses a filtered ADSL as `df`. The correct C1 resolution for T43 is `alt_counts_df <- df` (= filtered ADSL). The two shells have the same correct pattern (`alt_counts_df <- df`) but for different reasons — T01 because no filtering occurred, T43 because the filtering already produced the correct subject-count population.
+
+**Contrast with T26**:
+- T26 filters ADAE to drug-related AEs only, but `alt_counts_df` must be the full ADSL (unfiltered) because the denominator is the full safety population. T43 filters ADSL itself, so the filtered dataset IS the correct denominator. The model must distinguish: "Is the filter on the analysis dataset (T26 pattern → use unfiltered ADSL as alt_counts_df) or on the subject-count population itself (T43 pattern → use filtered df as alt_counts_df)?"
+
+### Hypothesized Weaknesses Probed
+- **Mechanical `alt_counts_df <- adsl` assignment**: Assigning `alt_counts_df <- ex_adsl` (full unfiltered ADSL) for any subject-level table, without checking whether `df` is already the correct subject-count population. This produces inflated N counts.
+- **Mechanical `alt_counts_df <- df` assignment**: Assigning `alt_counts_df <- df` for any subject-level table without reasoning about whether `df` is the correct denominator. This happens to be correct for T43 but would be wrong for T26 (where `df` is filtered ADAE, not ADSL).
+- **C1 rule misapplication**: Treating the C1 rule as "event-level → use ADSL, subject-level → no action" rather than "event-level → use separate subject-count dataset, subject-level → use the correct subject-count population (which may be df itself or a separate unfiltered ADSL)".
+- **stopifnot guard on wrong dataset**: Writing `stopifnot(nrow(ex_adsl) == ...)` instead of `stopifnot(nrow(alt_counts_df) == ...)`, which would pass even when `alt_counts_df` is incorrectly assigned.
+
+### Contrast with T44
+- T43 and T44 are the adversarial pair for subject-level `alt_counts_df` reasoning. In T43, the filter defines the denominator population (`df` = safety pop = correct denominator). In T44, the filter narrows *below* the denominator population (`df` = discontinued subset ⊂ safety pop). The bare programming notes for both shells describe the denominator semantically ("percentages based on the Safety Analysis Set") without naming variables or code — the model must reason from the spec to determine whether `df` and the denominator population coincide.
+- A model that learns "subject-level filtered ADSL → `alt_counts_df <- df`" from T43 will fail T44. A model that learns "subject-level filtered ADSL → `alt_counts_df` must be separate" from T44 will fail T43. Only a model that reasons about whether the filter defines the denominator or narrows below it will pass both.
+
+### Additional Gap Coverage
+
+| Gap | Covered By |
+|-----|-----------|
+| Filtered ADSL as `df` where `alt_counts_df <- df` (not full ADSL) is correct | T43 |
+| C1 decision requiring reasoning about whether `df` is already the correct subject-count population | T43 |
+| Contrast between T26 (filter on analysis dataset → use unfiltered ADSL) and T43 (filter on subject-count population → use filtered df) | T43 vs T26 |
+| Contrast between T43 (filter = population → `alt_counts_df <- df`) and T44 (filter ⊂ population → separate `alt_counts_df`) | T43 vs T44 |
+| Gap 7 Shell 2 adversarial coverage | T43 |
+
+---
+
+## Shell T44: Demographics of Subjects Who Discontinued — Safety Population Denominators
+
+### Structural Notes (from shell spec)
+- Column structure: flat ARM split. No spanning headers, no difference columns.
+- Row structure: stacked continuous (Age) and categorical (Sex, Race) sections — identical to T01 and T43.
+- Data source: ADSL. The analysis rows include only discontinued subjects in the safety population. Column header N counts and percentage denominators reflect the full safety population.
+
+### The Trap
+This shell is structurally identical to T01 and T43 (flat demographics from ADSL). The adversarial twist is that **both `df` and `alt_counts_df` are subject-level ADSL derivatives, but they are not the same dataset**:
+
+- `df` = ADSL filtered to `SAFFL == "Y"` AND `EOSSTT == "DISCONTINUED"` (the discontinued safety subjects — the rows that appear in the table).
+- `alt_counts_df` = ADSL filtered to `SAFFL == "Y"` only (the full safety population — the denominator for N counts and percentages).
+
+The adversarial failure modes are:
+
+1. **`alt_counts_df <- df` (T43 pattern applied mechanically)**: A model that learned from T43 that "subject-level filtered ADSL → `alt_counts_df <- df`" will assign `alt_counts_df` to the discontinued subset, producing deflated N counts (only discontinuers) and percentages that sum to 100% within the discontinued subset rather than being expressed as a share of the full safety population.
+
+2. **`alt_counts_df <- ex_adsl` (unfiltered full ADSL)**: A model that defaults to the full unfiltered ADSL will include screen failures and other non-safety subjects in the denominator, inflating N counts beyond the safety population.
+
+3. **Omitting `alt_counts_df` entirely**: Since `df` is subject-level (one row per subject), a model might conclude that `alt_counts_df` is unnecessary. But `df` is a strict subset of the correct denominator population, so omitting `alt_counts_df` produces the same error as failure mode 1.
+
+The correct resolution requires the model to reason: "The analysis rows come from discontinued subjects only, but the spec says N counts and percentages are based on the full safety population. Therefore `df` (discontinued) ≠ the correct denominator population. I need a separate `alt_counts_df` that is the full safety population — ADSL filtered to `SAFFL == 'Y'` only, without the discontinuation filter."
+
+### Reasoning Paths Exercised
+
+**Orchestrator Stage 1 — C1 Decision (alt_counts_df)**:
+- The C1 rule states: "IF `df` is not a one-row-per-subject dataset, THEN `alt_counts_df` is mandatory." Here `df` IS one-row-per-subject (filtered ADSL). But the C1 rule's second consideration is: "Is `df` the correct subject-count population for the column header N counts?" The answer is NO — `df` contains only discontinued subjects, but the spec requires N counts from the full safety population. Therefore `alt_counts_df` must be a separate, larger subject-level dataset.
+- This is the adversarial complement to T43: in T43, `df` IS the correct denominator (the filter defines the population). In T44, `df` is NOT the correct denominator (the filter narrows below the population).
+
+**Contract 1 (Dataset Synchronization)**:
+- Both `df` and `alt_counts_df` must have the treatment variable (`TRT01A`) with identical factor levels. Since both are derived from the same ADSL, this is naturally satisfied — but the model must still ensure factor levels are synchronized after filtering (e.g., dropping unused levels consistently).
+
+**Contract 6 (stopifnot guard)**:
+- The mandatory `stopifnot(nrow(alt_counts_df) == dplyr::n_distinct(alt_counts_df[["USUBJID"]]))` guard validates that `alt_counts_df` is one-row-per-subject. Both the correct assignment (`alt_counts_df` = full safety ADSL) and the incorrect assignment (`alt_counts_df` = discontinued subset) pass this guard — it catches data duplication but not population mismatch. The population mismatch is a silent correctness failure detectable only by inspecting the N counts.
+
+**Denominator reasoning for `tern::a_summary`**:
+- For categorical variables (Sex, Race), `a_summary` with `.stats = "count_fraction"` computes percentages using `.N_col` as the denominator. `.N_col` is derived from `alt_counts_df` when provided. If `alt_counts_df` is the full safety population, `.N_col` reflects all treated subjects in that arm — producing the correct denominator. If `alt_counts_df` is the discontinued subset, `.N_col` reflects only discontinuers — producing incorrect percentages.
+- For continuous variables (Age), the N, Mean, SD, etc. are computed from `df` (the discontinued subset), which is correct — the spec says "descriptive statistics are computed from this subset only."
+
+### Contrast with T43
+| Aspect | T43 | T44 |
+|--------|-----|-----|
+| `df` | ADSL filtered to `SAFFL == "Y"` | ADSL filtered to `SAFFL == "Y"` AND `EOSSTT == "DISCONTINUED"` |
+| Correct `alt_counts_df` | `df` itself (filtered ADSL = correct denominator) | Separate dataset: ADSL filtered to `SAFFL == "Y"` only (full safety pop) |
+| N counts reflect | Safety population (= `df`) | Safety population (≠ `df`) |
+| Percentages based on | Safety population (= `df`) | Safety population (≠ `df`) |
+| Trap | Model assigns `ex_adsl` (too broad) | Model assigns `df` (too narrow) or `ex_adsl` (too broad) |
+| C1 reasoning | "`df` IS the correct denominator" | "`df` is NOT the correct denominator — need a separate, larger subject-level dataset" |
+
+### Hypothesized Weaknesses Probed
+- **Mechanical `alt_counts_df <- df` for subject-level tables**: Learned from T43 that "subject-level → `alt_counts_df <- df`" without checking whether `df` is the correct denominator population.
+- **Mechanical `alt_counts_df <- ex_adsl` for any ADSL-derived table**: Defaults to unfiltered ADSL without applying the safety population filter.
+- **Omitting `alt_counts_df` for subject-level `df`**: Concludes that since `df` is one-row-per-subject, no separate `alt_counts_df` is needed.
+- **Failure to distinguish "filter defines the population" (T43) from "filter narrows below the population" (T44)**: The model must read the spec's denominator instructions and compare them against the `df` filter to determine whether `df` and the correct denominator population are the same or different.
+
+### Additional Gap Coverage
+
+| Gap | Covered By |
+|-----|-----------|
+| Both `df` and `alt_counts_df` are subject-level but `df` ⊂ `alt_counts_df` | T44 |
+| C1 decision where subject-level `df` is NOT the correct denominator population | T44 |
+| Contrast between T43 (filter = population → `alt_counts_df <- df`) and T44 (filter ⊂ population → separate `alt_counts_df`) | T43 vs T44 |
+| Contrast between T26 (event-level `df`, subject-level `alt_counts_df`) and T44 (both subject-level, but `df` ⊂ `alt_counts_df`) | T26 vs T44 |
+| Three-way adversarial coverage: T43 (df = denominator), T44 (df ⊂ denominator, both subject-level), T26 (df is event-level, denominator is subject-level) | T43 + T44 + T26 |
