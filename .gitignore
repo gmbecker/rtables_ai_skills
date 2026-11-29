@@ -1,0 +1,10 @@
+testbed/
+testbed_archive*/
+T*.R
+T*_shell.txt
+*proposals*
+*.bak*
+eval/
+*.R
+
+
