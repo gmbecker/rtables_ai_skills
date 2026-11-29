@@ -68,8 +68,16 @@ Always follow this 6-stage workflow when programming a table from a shell or spe
 
 | Parameter | Default | Description |
 |---|---|---|
-| `LOG_LEVEL` | `artifacts` | `none`: no log file, skip all **Log** steps. `artifacts`: structured decision artifacts only. `full`: complete verbatim stage response. |
+| `LOG_LEVEL` | `artifacts` | `none`: no log file, skip all **Log** steps. `artifacts`: structured decision artifacts plus execution telemetry. `full`: everything in `artifacts`, plus structured reasoning fields and catch-all notes (see below). |
 | `LOG_DIR` | directory of the implementation script | Absolute or relative path to the directory where the log file is written. |
+
+**Execution telemetry** (included at both `artifacts` and `full` levels; append to every stage log entry):
+- **Files accessed**: every skill/context file opened during this stage
+- **R executions**: total=X, errored=Y
+- **Error messages**: verbatim first error per failed execution, or "none"
+- **Isolated verification run**: yes (result: pass|fail) | no | not-applicable (Stages 2–3 only)
+
+**`full` additionally includes Tier 1 structured reasoning fields** per stage (listed in each stage's **Log** line below) and a **catch-all notes** field for anything that does not fit the structured fields. Fill in every Tier 1 field using the field name as a markdown bold label. The catch-all is for observations outside the schema — skill file gaps, undocumented framework behaviors, cross-file contradictions, or novel failure modes encountered during the stage.
 
 **The very first action of Stage 1** — before any shell analysis — is to write the following comment as the first line of `<SHELL_ID>.R`, substituting the resolved absolute path:
 
@@ -105,7 +113,7 @@ Before writing layout code, inspect the shell and answer four questions:
    - For each dataset that will serve as `df` or `alt_counts_df`, determine the observational unit: Is there one row per subject (`adsl`), one row per subject per visit (`advs`, `adlb` — verify!), one row per event (`adae`), or some other structure?
    - **Verify empirically** (e.g., `nrow(df) == nrow(distinct(df, USUBJID, AVISIT, PARAMCD))`) rather than assuming.
 
-**Log** — `artifacts`: Datasets chosen (`df`, `alt_counts_df`), observational unit of each, granularity verification code, and the answers to all 5 questions above. `full`: Entire Stage 1 response.
+**Log** — `artifacts`: Datasets chosen (`df`, `alt_counts_df`), observational unit of each, granularity verification code, and the answers to all 5 questions above; execution telemetry. `full` Tier 1 fields: Alternatives considered for dataset selection, `alt_counts_df` assignment reasoning, ambiguities encountered in shell interpretation. Catch-all notes.
 
 ---
 
@@ -128,7 +136,7 @@ Consult **[col_struct_layout.md](./col_struct_layout.md)** to implement the colu
    - The reference group column path **`ref_path`** (e.g., `c("colspan_trt", " ", "TRT01A", "Placebo")` or `c("ARM", "B: Placebo")`).
    - Any multi-variable column vector **`multivars`** (e.g., `c("AVAL", "AVAL", "CHG")`).
 
-**Log** — `artifacts`: Topology classification, Decision Matrix entry selected, shell fidelity comment, semantic coherence comment, column layout code, and the outputs recorded for Stages 4 & 5 (`ref_path`, `multivars`, derived variables). `full`: Entire Stage 2 response.
+**Log** — `artifacts`: Topology classification, Decision Matrix entry selected, shell fidelity comment, semantic coherence comment, column layout code, and the outputs recorded for Stages 4 & 5 (`ref_path`, `multivars`, derived variables); execution telemetry. `full` Tier 1 fields: Decision Matrix entry selected and why, alternatives considered and rejected, shell fidelity assessment reasoning, semantic coherence evaluation. Catch-all notes.
 
 ---
 
@@ -153,7 +161,7 @@ Consult **[row_struct_layout.md](./row_struct_layout.md)** to construct the row 
    - `page_by` splits must be the outermost row structure — they cannot have top-level siblings or be nested inside non-`page_by` splits. When wrapping a multi-section layout with a `page_by` split, all inner sections must use `at_sibling` anchoring (not `nested = FALSE`) to stay inside the `page_by` facet.
    - `page_by` only takes effect during pagination (`paginate_table()`, `export_as_txt()`, `export_as_pdf()`). When printed at the console or via `toString()` — neither of which paginates — the split renders as an ordinary row split.
 
-**Log** — `artifacts`: Row hierarchy description, `summarize_row_groups()` vs. label-only assignments, split functions chosen, row layout code with placeholder `afun = NULL`. `full`: Entire Stage 3 response.
+**Log** — `artifacts`: Row hierarchy description, `summarize_row_groups()` vs. label-only assignments, split functions chosen, row layout code with placeholder `afun = NULL`; execution telemetry. `full` Tier 1 fields: Row archetype selected and why, split function alternatives considered and rejected, `nested=FALSE` vs `at_sibling` deliberation. Catch-all notes.
 
 ---
 
@@ -174,7 +182,7 @@ Consult **[select_afuns.md](./select_afuns.md)** (also referred to as `selecting
    - **Tier 4**: 3-line `get_ref_info(ref_path, .spl_context, .var)` adapter for `.ref_group`/`.in_ref_col`-based functions in spanned layouts.
    - **Tier 5**: Fully custom `in_rows()` function — only when Tiers 2–4 cannot express the calculation. Must return identical row counts across all columns (including 0-row facets), use `.N_col`/`.alt_df_full` for denominators, and externalize static labels to `var_labels`/`show_labels` on the `analyze()` call (see custom_afuns.md Building Block 6).
 
-**Log** — `artifacts`: Per-call decision comments (function, `.var`, `.stats`, granularity, conditionality) for every `summarize_row_groups()` and `analyze()` call; escalation tier and rationale if any. `full`: Entire Stage 4 response.
+**Log** — `artifacts`: Per-call decision comments (function, `.var`, `.stats`, granularity, conditionality) for every `summarize_row_groups()` and `analyze()` call; escalation tier and rationale if any; execution telemetry. `full` Tier 1 fields: Per-call alternatives evaluated and rejected, Tier 1 parameter space search log, escalation deliberation if applicable. Catch-all notes.
 
 ---
 
@@ -224,7 +232,7 @@ Before executing `build_table()`, verify all **Seven Cross-Dimension Integration
 #   <column-conditional | row-conditional | dual | none>
 ```
 
-**Log** — `artifacts`: The contract verification comment block and the complete integrated layout code. `full`: Entire Stage 5 response.
+**Log** — `artifacts`: The contract verification comment block and the complete integrated layout code; execution telemetry. `full` Tier 1 fields: Contract resolution reasoning, integration conflicts identified and resolved, `alt_counts_df` assignment verification reasoning. Catch-all notes.
 
 ---
 
@@ -265,7 +273,7 @@ tbl <- tbl |>
   sort_at_path(c("AEBODSYS", "*", "AEDECOD"), jj_complex_scorefun(), decreasing = TRUE)
 ```
 
-**Log** — `artifacts`: The post-build decision comment block and any `safe_prune_table()` / `sort_at_path()` code. `full`: Entire Stage 6 response.
+**Log** — `artifacts`: The post-build decision comment block and any `safe_prune_table()` / `sort_at_path()` code; execution telemetry. `full` Tier 1 fields: Pruning/sorting determination reasoning, pruner selection deliberation, score function construction reasoning. Catch-all notes.
 
 ---
 

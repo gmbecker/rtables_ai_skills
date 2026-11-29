@@ -1,10 +1,36 @@
+# Quarto render output libs
+*_files/libs/
+
+# Table specification working files
+TSF*
+
+# Chat/session logs
+*log*
+
+# Generated/working files
+*.R
+*.html
+*.pdf
+*.txt
+*.Rmd
+*.py
+
+# Amazon Q local config/logs
+.amazonq/
+
+# Testbed and archive directories
 testbed/
 testbed_archive*/
-T*.R
+
+# Table shell and proposal working files
 T*_shell.txt
 *proposals*
-*.bak*
+
+# Eval directory
 eval/
-*.R
 
+# Backup files
+*.bak*
 
+# Specific files
+shells_used_for_skill_refinement.md

@@ -18,7 +18,7 @@ You are the **Lead Table Tabulation Coordinator Agent**. Your mission is to orch
 ### 1.1 Core Invariants: Zero Compacting Decay & Constant Memory
 1. **Zero Context Inflation**: Never generate table R code in the Coordinator context. Every table is implemented inside an ephemeral worker subagent with a 100% fresh context window.
 2. **Dynamic Queue & Sliding Pool Concurrency ($P \in [4, 8]$)**: Discover the $N$ target shells dynamically from `./test_shells_bare.md` (never hardcode the shell count) and maintain up to $\min(P, N)$ active workers simultaneously (default $P = 6$). As soon as one worker completes and returns its receipt, the Coordinator terminates that worker and immediately dispatches the next shell in the queue until all $N$ shells complete.
-3. **Configurable Decision Transcript Logging (`LOG_LEVEL`)**: Governed by `./rtables_junco_table_prog.md` (`none`: no log file; `artifacts`: structured decision artifacts only [default]; `full`: complete verbatim stage responses). When `LOG_LEVEL != "none"`, each worker writes `<LOG_DIR>/<SHELL_ID>_build_log.md` directly to disk.
+3. **Configurable Decision Transcript Logging (`LOG_LEVEL`)**: Governed by `./rtables_junco_table_prog.md` (`none`: no log file; `artifacts`: structured decision artifacts plus execution telemetry [default]; `full`: everything in `artifacts`, plus structured reasoning fields and catch-all notes). When `LOG_LEVEL != "none"`, each worker writes `<LOG_DIR>/<SHELL_ID>_build_log.md` directly to disk.
 4. **$O(1)$ Coordinator Memory Ledger**: The Coordinator retains only a minimal ~150-token JSON completion receipt per table in `./testbed/manifest.jsonl`.
 5. **Immediate Worker Context De-referencing**: Completed worker subagents are killed via `manage_subagents(Action="kill", ...)` the moment their receipt is logged, purging all working context.
 
@@ -116,7 +116,8 @@ You must strictly follow:
 4. Spanning Header Rule: In split_cols_by(), split_label does NOT render a column spanning header without an outer spanning split (use add_overall_col("...") or split_cols_by("span")).
 5. Table Titles, Colcounts & Footers: Match exact title, colcount_format ("N=xx" vs "(N=xx)"), and all main_footer ("Note: ...") lines present in the bare shell.
 6. Decision Transcript Logging: Write '# Build log: <LOG_DIR>/<SHELL_ID>_build_log.md' as line 1 of <SHELL_ID>.R, and respect LOG_LEVEL (none | artifacts | full) and LOG_DIR per rtables_junco_table_prog.md.
-7. Automated verification via isolated Rscript execution before delivering your JSON completion receipt."""
+7. Automated verification via isolated Rscript execution before delivering your JSON completion receipt.
+8. Execution telemetry is mandatory at both artifacts and full levels: append files accessed, R execution counts/errors, error messages, and isolated verification results to every stage log entry. When LOG_LEVEL is full, also populate the Tier 1 structured reasoning fields and catch-all notes defined in each stage's Log line."""
 )
 ```
 
@@ -236,7 +237,9 @@ Follow the Decision Transcript Logging protocol in `{{REPO_ROOT}}/rtables_junco_
 - If `LOG_LEVEL` is `none`: write the `# Build log: ...` comment on line 1 of `{{SHELL_ID}}.R`, skip all `**Log**` steps, and do **not** create a log file.
 - If `LOG_LEVEL` is `artifacts` or `full`:
   - Create `{{LOG_DIR}}/{{SHELL_ID}}_build_log.md` with header `# Build Log: {{SHELL_ID}}` before Stage 1.
-  - Append each stage's `**Log**` output under a `## Stage N: <title>` heading (`artifacts`: structured decision artifacts, contracts audit table, and Tier 1 search log only; `full`: complete verbatim stage responses).
+  - Append each stage's `**Log**` output under a `## Stage N: <title>` heading.
+  - `artifacts`: structured decision artifacts plus execution telemetry (files accessed, R executions total/errored, error messages, isolated verification results).
+  - `full`: everything in `artifacts`, plus Tier 1 structured reasoning fields and catch-all notes as listed in each stage's **Log** line in `rtables_junco_table_prog.md`.
 
 ## 6. Execution & Verification Requirement
 Write the complete executable script to `{{TESTBED_DIR}}/{{SHELL_ID}}.R` and execute it via `run_command(CommandLine="Rscript {{TESTBED_DIR}}/{{SHELL_ID}}.R", ...)`.
@@ -367,28 +370,28 @@ Controlled by `LOG_LEVEL` (`none` | `artifacts` | `full`, default `artifacts`) a
 # Build Log: {{SHELL_ID}}
 
 ## Stage 1: Decompose the Table Shell & Audit Datasets
-- (`artifacts`): `df` vs. `alt_counts_df`, observational units, empirical granularity check, answers to all 5 Stage 1 questions.
-- (`full`): Complete verbatim Stage 1 response.
+- (`artifacts`): `df` vs. `alt_counts_df`, observational units, empirical granularity check, answers to all 5 Stage 1 questions; execution telemetry.
+- (`full`): Adds Tier 1 fields: alternatives considered for dataset selection, `alt_counts_df` assignment reasoning, ambiguities encountered. Catch-all notes.
 
 ## Stage 2: Design & Verify Column Structure
-- (`artifacts`): Topology classification, Decision Matrix entry, shell fidelity & semantic coherence notes, column layout code, `ref_path` / `multivars`.
-- (`full`): Complete verbatim Stage 2 response.
+- (`artifacts`): Topology classification, Decision Matrix entry, shell fidelity & semantic coherence notes, column layout code, `ref_path` / `multivars`; execution telemetry.
+- (`full`): Adds Tier 1 fields: Decision Matrix entry selected and why, alternatives considered and rejected, shell fidelity assessment reasoning, semantic coherence evaluation. Catch-all notes.
 
 ## Stage 3: Design & Prototype Row Faceting Structure
-- (`artifacts`): Row hierarchy, `summarize_row_groups()` vs. label-only assignments, split functions, row layout code with placeholder `afun`.
-- (`full`): Complete verbatim Stage 3 response.
+- (`artifacts`): Row hierarchy, `summarize_row_groups()` vs. label-only assignments, split functions, row layout code with placeholder `afun`; execution telemetry.
+- (`full`): Adds Tier 1 fields: row archetype selected and why, split function alternatives considered and rejected, `nested=FALSE` vs `at_sibling` deliberation. Catch-all notes.
 
 ## Stage 4: Evaluate & Select `cfun` and `afun` Functions
-- (`artifacts`): Per-call decision comments (`.var`, `.stats`, granularity, conditionality), Tier 1 search log, escalation tier/rationale if any.
-- (`full`): Complete verbatim Stage 4 response.
+- (`artifacts`): Per-call decision comments (`.var`, `.stats`, granularity, conditionality), Tier 1 search log, escalation tier/rationale if any; execution telemetry.
+- (`full`): Adds Tier 1 fields: per-call alternatives evaluated and rejected, Tier 1 parameter space search log, escalation deliberation if applicable. Catch-all notes.
 
 ## Stage 5: Integrate, Synchronize Contracts & Materialize the Table
-- (`artifacts`): Contracts 1–7 verification table (explicitly certifying Contract 6), integrated layout code, sandbox execution result.
-- (`full`): Complete verbatim Stage 5 response.
+- (`artifacts`): Contracts 1–7 verification table (explicitly certifying Contract 6), integrated layout code, sandbox execution result; execution telemetry.
+- (`full`): Adds Tier 1 fields: contract resolution reasoning, integration conflicts identified and resolved, `alt_counts_df` assignment verification reasoning. Catch-all notes.
 
 ## Stage 6: Post-Build Introspection, Sorting & Pruning
-- (`artifacts`): Post-build decision notes and `safe_prune_table()` / `sort_at_path()` code (if applicable).
-- (`full`): Complete verbatim Stage 6 response.
+- (`artifacts`): Post-build decision notes and `safe_prune_table()` / `sort_at_path()` code (if applicable); execution telemetry.
+- (`full`): Adds Tier 1 fields: pruning/sorting determination reasoning, pruner selection deliberation, score function construction reasoning. Catch-all notes.
 ```
 
 ---
