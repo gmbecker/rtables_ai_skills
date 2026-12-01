@@ -123,7 +123,7 @@ All methods from `tern::estimate_proportion_diff` are supported:
 
 ### Stratified risk differences
 
-Pass `variables = list(strata = "STRATA1")` to use stratified methods (CMH, stratified Newcombe).
+Pass `variables = list(strata = "STRATA1")` to use stratified methods (CMH, stratified Newcombe). Strata variables MUST be factors in `df` — never character. Convert before `build_table`: `df$STRATA1 <- factor(df$STRATA1)`.
 
 ### `conf_level`
 

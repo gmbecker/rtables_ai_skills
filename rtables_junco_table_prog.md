@@ -93,6 +93,39 @@ When `LOG_LEVEL` is not `none`: create the file at `<LOG_DIR>/<SHELL_ID>_build_l
 
 ### Stage 1: Decompose the Table Shell & Audit Datasets
 
+#### Version Probe & Era D Gate (Mandatory First Action After Build Log Comment)
+
+Run the version probe:
+
+```r
+.venv <- list(
+  rtables    = packageVersion("rtables"),
+  formatters = packageVersion("formatters"),
+  tern       = tryCatch(packageVersion("tern"),       error = function(e) NULL),
+  junco      = tryCatch(packageVersion("junco"),      error = function(e) NULL)
+)
+cat(sprintf("rtables %s | formatters %s | tern %s | junco %s\n",
+  .venv$rtables, .venv$formatters,
+  if (is.null(.venv$tern)) "not installed" else .venv$tern,
+  if (is.null(.venv$junco)) "not installed" else .venv$junco))
+```
+
+**Era D gate** — keep in sync with `version_cohorts.md` §1:
+- If ALL of: rtables ≥ 0.6.17, junco ≥ 0.1.7 → **Era D confirmed. Skip `version_cohorts.md` entirely.** All skill files work as-written. Proceed directly to shell decomposition below.
+- Otherwise → **Load [`version_cohorts.md`](./version_cohorts.md)**. Classify the environment per its Section 1. If Era A (no junco), also load [`legacy_fallbacks.md`](./legacy_fallbacks.md).
+
+**Blocklist emission** (non-Era-D only): After classification, emit a blocklist into the build log listing every unavailable pattern and its fallback. Format:
+
+```
+## Version Cohort: Era <X> (<package versions>)
+## UNAVAILABLE — do not use:
+##   - <pattern/function> → <fallback>
+##   - <pattern/function> → <fallback>
+##   ...
+```
+
+For the remainder of the workflow, whenever a sub-skill file recommends a pattern listed in the blocklist, use the stated fallback instead.
+
 Before writing layout code, inspect the shell and answer four questions:
 
 1. **What are the input datasets (`df` vs. `alt_counts_df`)?**
